@@ -1,0 +1,49 @@
+# Tekazu 手数
+
+Tekazu is a small, offline-ready 3×3 cube puzzle game. Each level asks you to solve the cube or make a simple pattern in as few turns as possible. Every retry rotates the whole puzzle, so the challenge stays visual instead of becoming a memorised button sequence.
+
+This is an original game and is not affiliated with any cube brand.
+
+## How to play
+
+- Swipe a row on the cube to turn it, including a middle slice.
+- Drag outside the cube to change the view.
+- Use the optional move pad for precise U/R/F/D/L/B/M/E/S turns.
+- The first hint outlines a layer; the second adds a direction arrow; the third can play a complete route after confirmation.
+- Solve at par without hints for 3★. Hints cap the attempt at 2★ and answer playback caps it at 1★.
+
+## Run locally
+
+Serve this directory with any static file server, then open its root in a browser. For example:
+
+```sh
+python3 -m http.server 8765
+```
+
+Module workers and offline support require a served page; opening `index.html` directly is not a supported play mode.
+
+## Checks
+
+Requires Node.js 20 or newer and Python 3 with Pillow:
+
+```sh
+node tools/check-levels.mjs
+python3 tools/make-icons.py
+```
+
+The checker covers move identities, all ten levels in all 24 orientations, optimal pars and answers, hint routes and fallback budgets, hinted-move judgement, scoring, undo/restart behaviour, bots, version strings, offline assets, and forbidden external requests.
+
+## Deployment
+
+GitHub Pages serves the contents of this directory as the site root. Configure Pages for the repository's `main` branch and root directory.
+
+For every release, update the version together in all literal `?v=` asset URLs, module and worker imports, the `tekazu-v…` service-worker cache name, the exported `VERSION`, and the version label in the Levels screen. After deployment, verify the live version label because Pages may retain older assets briefly.
+
+## Change Log
+
+### v0.1.0 — 2026-12-19
+
+- Initial public-ready release with ten solve and pattern levels
+- Offline app shell, install manifest, home-screen icons, and vendored renderer
+- Colour-preserving outline hints and right/not-quite feedback after hinted moves
+- Bilingual Japanese and English interface with device-language default

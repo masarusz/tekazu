@@ -1,0 +1,826 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Tekazu 手数</title>
+  <meta name="description" content="A short-move 3×3 cube puzzle game with ten playful levels.">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="icon" sizes="192x192" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest?v=0.1.0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Tekazu">
+  <meta name="theme-color" content="#f7f7f2">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1b1c22">
+  <style>
+    :root { color-scheme: light dark; --bg:#f7f7f2; --panel:rgba(255,255,255,.88); --ink:#252638; --muted:#686a78; --accent:#5965d8; --line:rgba(43,45,66,.14); }
+    * { box-sizing:border-box; }
+    html, body { width:100%; height:100%; margin:0; overflow:hidden; overscroll-behavior:none; font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
+    body { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+    button { font:inherit; color:inherit; border:0; cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+    button:focus-visible { outline:3px solid #7c88ff; outline-offset:2px; }
+    #app { height:100%; min-height:100%; display:grid; grid-template-rows:auto minmax(0,1fr) auto auto auto; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+    .topbar,.bottombar { position:relative; z-index:5; display:flex; align-items:center; gap:.35rem; min-height:54px; padding:.4rem .45rem; background:var(--panel); backdrop-filter:blur(14px); touch-action:none; }
+    .topbar { border-bottom:1px solid var(--line); }
+    .brand { font-weight:850; letter-spacing:.02em; }
+    .level-label { font-weight:750; }
+    .stat { color:var(--muted); font-size:.9rem; white-space:nowrap; }
+    #capBadge { display:none; margin-left:.2rem; padding:.18rem .42rem; border-radius:999px; background:rgba(242,153,74,.2); color:var(--ink); font-size:.72rem; font-weight:750; white-space:nowrap; }
+    .moves-stat { margin-left:auto; color:var(--ink); font-weight:750; }
+    .small-btn,.control-btn { min-height:38px; border-radius:12px; background:rgba(89,101,216,.11); padding:.4rem .65rem; font-weight:700; }
+    .small-btn { font-size:.82rem; }
+    #gameArea { position:relative; min-height:0; touch-action:none; overflow:hidden; }
+    #scene { display:block; width:100%; height:100%; touch-action:none; }
+    #hint { position:absolute; left:50%; top:.8rem; transform:translateX(-50%); z-index:2; pointer-events:none; border-radius:14px; padding:.38rem .7rem; max-width:calc(100% - 1.2rem); background:rgba(43,45,66,.78); color:white; font-size:.8rem; text-align:center; white-space:normal; transition:opacity .3s; }
+    #hint small { display:block; margin-top:.12rem; opacity:.82; font-size:.72rem; }
+    #moveFeedback { position:absolute; z-index:3; inset:0; display:grid; place-content:center; justify-items:center; pointer-events:none; opacity:0; transform:scale(.9); transition:opacity .16s,transform .16s; color:white; }
+    #moveFeedback.show { opacity:1; transform:scale(1); }
+    .feedback-card { display:flex; align-items:center; gap:.75rem; max-width:calc(100vw - 2rem); padding:.75rem 1rem; border-radius:999px; background:rgba(43,45,66,.97); box-shadow:0 8px 28px rgba(20,22,35,.3); }
+    #moveFeedback strong { display:grid; flex:0 0 4rem; width:4rem; height:4rem; place-items:center; border-radius:50%; background:#27ae60; font-size:2.8rem; line-height:1; color:#fff; }
+    #moveFeedback.wrong strong { background:#f2994a; }
+    .feedback-copy { display:flex; flex-direction:column; min-width:0; }
+    .feedback-copy b { font-size:1.3rem; line-height:1.2; font-weight:900; }
+    .feedback-copy small { margin-top:.2rem; font-size:.82rem; line-height:1.25; font-weight:750; }
+    #viewReset { position:absolute; right:.7rem; bottom:.7rem; width:42px; height:42px; border-radius:50%; background:var(--panel); box-shadow:0 3px 14px rgba(20,22,35,.15); font-size:1.15rem; }
+    #targetCard { position:absolute; left:.65rem; top:3.1rem; width:150px; z-index:2; pointer-events:none; border:1px solid var(--line); border-radius:14px; padding:.5rem; background:var(--panel); box-shadow:0 4px 18px rgba(20,22,35,.1); }
+    #targetCard h2 { font-size:.78rem; margin:0 0 .35rem; color:var(--muted); }
+    .net { display:grid; grid-template-columns:repeat(4,1fr); grid-template-rows:repeat(3,1fr); gap:3px; }
+    .net-face { display:grid; grid-template-columns:repeat(3,1fr); gap:1px; aspect-ratio:1; padding:1px; border-radius:2px; background:#2b2d42; }
+    .net-face span { display:grid; place-items:center; border-radius:1px; font-size:clamp(6px,1.5vw,10px); font-weight:900; line-height:1; }
+    .net-U { grid-column:2; grid-row:1 }.net-L { grid-column:1; grid-row:2 }.net-F { grid-column:2; grid-row:2 }.net-R { grid-column:3; grid-row:2 }.net-B { grid-column:4; grid-row:2 }.net-D { grid-column:2; grid-row:3 }
+    #historyStrip { min-height:36px; display:flex; align-items:center; gap:.6rem; padding:.35rem .7rem; overflow-x:auto; border-top:1px solid var(--line); background:var(--panel); scrollbar-width:none; touch-action:pan-x; }
+    #historyStrip::-webkit-scrollbar { display:none; }
+    .history-title { flex:none; color:var(--muted); font-size:.78rem; }
+    #history { display:flex; gap:.45rem; font-weight:750; white-space:nowrap; }
+    .bottombar { justify-content:center; border-top:1px solid var(--line); flex-wrap:nowrap; }
+    .control-btn { flex:1; min-width:0; min-height:46px; padding:.25rem .1rem; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.08rem; font-size:clamp(.62rem,2.8vw,.9rem); white-space:nowrap; }
+    .control-btn span { max-width:100%; white-space:nowrap; }
+    .control-btn:disabled { opacity:.38; cursor:default; }
+    #hintButton.nudge { box-shadow:0 0 0 3px rgba(242,201,76,.7),0 0 15px rgba(242,201,76,.75); animation:hint-ring 1.45s ease-in-out infinite; }
+    #undoButton.hint-wrong { box-shadow:0 0 0 3px rgba(242,201,76,.82),0 0 18px rgba(242,201,76,.9); animation:undo-ring 1s ease-in-out infinite; }
+    @keyframes hint-ring { 50% { box-shadow:0 0 0 6px rgba(242,201,76,.18),0 0 22px rgba(242,201,76,.85); } }
+    @keyframes undo-ring { 50% { box-shadow:0 0 0 6px rgba(242,201,76,.18),0 0 24px rgba(242,201,76,.95); } }
+    .toggle[aria-pressed="true"] { background:#5965d8; color:white; }
+    #movePanel { display:none; position:static; z-index:4; grid-template-columns:repeat(6,1fr); gap:.35rem; padding:.45rem; border-top:1px solid var(--line); background:var(--panel); }
+    #movePanel.open { display:grid; }
+    .move-btn { min-width:0; min-height:42px; border-radius:10px; color:#171821; font-weight:850; text-shadow:0 1px rgba(255,255,255,.35); }
+    .modal { position:fixed; z-index:20; inset:0; display:grid; place-items:center; padding:max(1rem,env(safe-area-inset-top)) max(1rem,env(safe-area-inset-right)) max(1rem,env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left)); background:rgba(27,28,34,.62); backdrop-filter:blur(8px); touch-action:none; }
+    .modal[hidden] { display:none; }
+    .card { width:min(520px,100%); max-height:min(760px,calc(100vh - max(1rem,env(safe-area-inset-top)) - max(1rem,env(safe-area-inset-bottom)))); max-height:min(760px,calc(100dvh - max(1rem,env(safe-area-inset-top)) - max(1rem,env(safe-area-inset-bottom)))); overflow:auto; border-radius:24px; padding:1.2rem; background:var(--bg); box-shadow:0 20px 70px rgba(0,0,0,.32); touch-action:pan-y; }
+    .card h1 { margin:.1rem 0 .35rem; font-size:1.6rem; }
+    .card p { margin:.4rem 0 1rem; color:var(--muted); }
+    .stars { font-size:2rem; letter-spacing:.12em; margin:.55rem 0; }
+    .actions { display:flex; flex-wrap:wrap; gap:.6rem; margin-top:1rem; }
+    .actions button { flex:1; min-height:48px; border-radius:14px; background:#5965d8; color:white; font-weight:800; }
+    .actions .secondary { background:rgba(89,101,216,.13); color:var(--ink); }
+    #confirmModal .card { width:min(390px,100%); }
+    #levelGrid { display:grid; grid-template-columns:repeat(2,1fr); gap:.65rem; margin-top:1rem; }
+    .level-tile { min-height:92px; text-align:left; border-radius:16px; padding:.75rem; background:rgba(89,101,216,.1); border:1px solid var(--line); }
+    .level-tile strong { display:block; font-size:1.15rem; }
+    .level-tile span { display:block; margin-top:.28rem; color:var(--muted); font-size:.84rem; }
+    .version { margin:1rem 0 0; text-align:center; font-size:.78rem; color:var(--muted); }
+    @media (min-width:760px) and (min-height:560px) {
+      #app { grid-template-columns:minmax(0,1fr) 250px; grid-template-rows:auto minmax(0,1fr) auto auto; }
+      .topbar { grid-column:1 / -1; padding-inline:1rem; }
+      #gameArea { grid-column:1; grid-row:2; }
+      #historyStrip { grid-column:2; grid-row:2; min-height:0; align-items:flex-start; flex-direction:column; padding:1rem; border-top:0; border-left:1px solid var(--line); }
+      #history { flex-wrap:wrap; font-size:1.1rem; }
+      #movePanel { grid-column:1 / -1; grid-row:3; display:grid; grid-template-columns:repeat(9,minmax(44px,1fr)); width:min(900px,100%); margin-inline:auto; padding:.35rem 0; border:0; background:transparent; }
+      .bottombar { grid-column:1 / -1; grid-row:4; min-height:64px; }
+      .bottombar .control-btn { flex:0 1 140px; flex-direction:row; gap:.28rem; }
+      #movesToggle { display:none; }
+      #targetCard { width:190px; }
+      #historyStrip #targetCard { position:static; width:100%; margin-top:auto; }
+      #levelGrid { grid-template-columns:repeat(4,1fr); }
+    }
+    @media (max-width:520px) {
+      .topbar { flex-wrap:wrap; }
+      #capBadge { order:10; margin:0; font-size:.68rem; }
+    }
+    #app:has(#movePanel.open) #gameArea > #targetCard { width:96px; top:.5rem; padding:.35rem; }
+    #app:has(#movePanel.open) #gameArea > #targetCard h2 { margin-bottom:.2rem; font-size:.65rem; }
+    @media (max-height:700px) { #gameArea > #targetCard { width:96px; top:.5rem; padding:.35rem; } #gameArea > #targetCard h2 { margin-bottom:.2rem; font-size:.65rem; } .net { gap:1px; } }
+    @media (orientation:landscape) and (max-height:559px) {
+      .topbar,.bottombar { min-height:42px; padding:.2rem .35rem; }
+      #historyStrip { min-height:28px; padding:.15rem .5rem; }
+      #movePanel.open { grid-template-columns:repeat(9,1fr); gap:.2rem; padding:.2rem; }
+      #movePanel.open .move-btn { min-height:32px; }
+      #app:has(#movePanel.open) #gameArea > #targetCard { width:72px; }
+      #gameArea > #targetCard:has(#targetNet:not([hidden])) #targetTitle { display:none; }
+    }
+    @media (max-width:374px) {
+      .topbar { gap:.25rem; padding-inline:.3rem; }
+      .brand { font-size:.84rem; }
+      .level-label,.stat { font-size:.72rem; }
+      .small-btn { padding:.3rem .4rem; }
+      .bottombar { gap:.2rem; padding-inline:.25rem; }
+      .control-btn { font-size:.59rem; }
+    }
+    @media (prefers-reduced-motion:reduce) { #hintButton.nudge,#undoButton.hint-wrong { animation:none; } #moveFeedback { transition:none; } }
+    @media (prefers-color-scheme:dark) {
+      :root { --bg:#1b1c22; --panel:rgba(38,39,48,.9); --ink:#f1f1ec; --muted:#afb0ba; --line:rgba(255,255,255,.12); }
+      .small-btn,.control-btn,.level-tile { background:rgba(130,140,255,.15); }
+    }
+  </style>
+  <script type="importmap">
+    {"imports":{"three":"./vendor/three.module.min.js?v=0.1.0"}}
+  </script>
+</head>
+<body>
+  <main id="app">
+    <header class="topbar">
+      <span class="brand" id="brand">Tekazu</span>
+      <span id="levelLabel" class="level-label"></span>
+      <span id="parLabel" class="stat"></span>
+      <span id="capBadge"></span>
+      <span id="movesLabel" class="stat moves-stat"></span>
+      <button id="langButton" class="small-btn" type="button"></button>
+    </header>
+    <section id="gameArea" aria-label="Puzzle">
+      <canvas id="scene"></canvas>
+      <div id="hint"></div>
+      <div id="moveFeedback" aria-live="polite"><div class="feedback-card"><strong></strong><span class="feedback-copy"><b></b><small></small></span></div></div>
+      <button id="viewReset" type="button" aria-label="Reset view">⌂</button>
+      <aside id="targetCard" hidden><h2 id="targetTitle"></h2><div id="targetNet" class="net"></div></aside>
+    </section>
+    <aside id="historyStrip"><span id="historyTitle" class="history-title"></span><div id="history"></div></aside>
+    <div id="movePanel"></div>
+    <footer class="bottombar">
+      <button id="undoButton" class="control-btn" type="button">↶ <span></span></button>
+      <button id="restartButton" class="control-btn" type="button">↺ <span></span></button>
+      <button id="hintButton" class="control-btn" type="button">💡 <span></span></button>
+      <button id="levelsButton" class="control-btn" type="button">☷ <span></span></button>
+      <button id="movesToggle" class="control-btn toggle" type="button" aria-pressed="false">↻ <span></span></button>
+      <button id="symbolsToggle" class="control-btn toggle" type="button" aria-pressed="false">◇ <span></span></button>
+    </footer>
+  </main>
+
+  <section id="levelsModal" class="modal" hidden><div class="card"><h1 id="levelsTitle"></h1><p id="levelsIntro"></p><div id="levelGrid"></div><p class="version">Tekazu v0.1.0</p><div class="actions"><button id="closeLevels" class="secondary" type="button"></button></div></div></section>
+  <section id="winModal" class="modal" hidden><div class="card"><h1 id="winTitle"></h1><div id="winStars" class="stars"></div><p id="winMoves"></p><p id="shortest"></p><div class="actions"><button id="replayButton" class="secondary" type="button"></button><button id="retryButton" class="secondary" type="button"></button><button id="nextButton" type="button"></button></div></div></section>
+  <section id="confirmModal" class="modal" hidden><div class="card"><p id="confirmText"></p><div class="actions"><button id="confirmCancel" class="secondary" type="button"></button><button id="confirmYes" type="button"></button></div></div></section>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { LEVELS, MOVES, ROTATIONS, answerVisible, applyMove, createGame, faceletGeometry, hintFor, solutionFor, starsFor, variantOf } from "./js/cube-core.js?v=0.1.0";
+
+    const TEXT = {
+      en: { level:"Level", par:"3★ in {n}", counterOne:"{n} turn", counterMany:"{n} turns", undo:"Undo", restart:"Restart", levels:"Levels", buttons:"Pad", symbols:"Symbols", hintButton:"Hint", history:"Turns", hint:"Swipe the cube to turn · drag outside to look", solve:"Make each side one colour", patternTarget:"Match the {name} pattern", choose:"Choose a level", close:"Close", clear:"Not played", done:"Solved!", shortest:"Shortest answer", watch:"Watch answer", retry:"Try again", next:"Next", pattern:"Pattern", bonus:"Bonus", solveKind:"Solve", threeHint:"3★ goal: {par}. Try again?", hintOne:"Try turning this outlined part", hintTwo:"Turn the outlined part the way the arrow shows", hintAfter:"Now you try!", thinking:"Thinking…", hintCap:"Hint: max 2★", answerCap:"Answer: max 1★", answerConfirm:"Watch the answer, then try it yourself? (max 1★)", yes:"Watch", cancel:"Not yet", nice:"Nice!", notQuite:"Not quite", undoTry:"Undo to try again", puzzleLabel:"Cube puzzle", resetView:"Reset view" },
+      ja: { level:"レベル", par:"★3は {n}かい", counter:"{n}かい", undo:"もどす", restart:"さいしょ", levels:"レベル", buttons:"ボタン", symbols:"マーク", hintButton:"ヒント", history:"きろく", hint:"マスをなぞって回す・まわりをなぞって見る", solve:"ぜんぶの めんを おなじ いろに しよう", patternTarget:"{name}の もようにしよう", choose:"レベルをえらぶ", close:"とじる", clear:"まだ", done:"できた！", shortest:"いちばん少ない手", watch:"おてほんを見る", retry:"もういちど", next:"つぎへ", pattern:"もよう", bonus:"ボーナス", solveKind:"そろえる", threeHint:"★3は {par}かいで できるよ。もういちど？", hintOne:"わくのついた ところを回してみよう", hintTwo:"わくのついた ところを やじるしのむきに回そう", hintAfter:"こんどは じぶんで やってみよう！", thinking:"かんがえ中…", hintCap:"ヒントあり ★2まで", answerCap:"おてほんあり ★1まで", answerConfirm:"おてほんを見てから じぶんで やってみる？（★1までになるよ）", yes:"見る", cancel:"やめる", nice:"いいね！", notQuite:"おしい！", undoTry:"もどすで やりなおせるよ", puzzleLabel:"パズルキューブ", resetView:"見かたを もどす" },
+    };
+    const COLORS = { U:0xf4f1ea, D:0xf2c94c, F:0x2f80ed, B:0x27ae60, R:0xe8505b, L:0xf2994a };
+    const CSS_COLORS = { U:"#F4F1EA", D:"#F2C94C", F:"#2F80ED", B:"#27AE60", R:"#E8505B", L:"#F2994A" };
+    const SYMBOLS = { U:"●", D:"▲", F:"■", B:"◆", R:"★", L:"✚" };
+    const STORAGE_KEY = "tekazu-v1";
+    const LANGUAGE_KEY = "tekazu-lang";
+    const FACE_FRAME = {
+      U:{n:[0,1,0],r:[1,0,0],d:[0,0,1]}, R:{n:[1,0,0],r:[0,0,-1],d:[0,-1,0]}, F:{n:[0,0,1],r:[1,0,0],d:[0,-1,0]},
+      D:{n:[0,-1,0],r:[1,0,0],d:[0,0,-1]}, L:{n:[-1,0,0],r:[0,0,1],d:[0,-1,0]}, B:{n:[0,0,-1],r:[-1,0,0],d:[0,-1,0]},
+    };
+    const FACE_FROM_NORMAL = new Map(Object.entries(FACE_FRAME).map(([face, frame]) => [frame.n.join(","), face]));
+    const MOVE_FRAME = {
+      ...Object.fromEntries(Object.entries(FACE_FRAME).map(([face, frame]) => [face, { axis:frame.n, layer:1 }])),
+      M:{axis:FACE_FRAME.L.n,layer:0}, E:{axis:FACE_FRAME.D.n,layer:0}, S:{axis:FACE_FRAME.F.n,layer:0},
+    };
+    const $ = (id) => document.getElementById(id);
+    const canvas = $("scene");
+    let language = loadLanguage();
+    let levelIndex = 0;
+    let level = LEVELS[levelIndex];
+    let game = createGame(level);
+    let symbolsOn = false;
+    let animating = false;
+    let queuedMove = null;
+    let replaying = false;
+    let solvedLock = false;
+    let session = 0;
+    let lastVariant = -1;
+    let yaw = .7;
+    let pitch = .48;
+    let saved = loadProgress();
+    let shownHintTier = 0;
+    let shownHint = null;
+    let answerConfirmed = false;
+    let hintNudgeTimer = 0;
+    let hintVisualFrame = 0;
+    let hintArrowMove = null;
+    let hintFrameState = null;
+    let hintNudgePivot = null;
+    let cameraOrbiting = false;
+    let hintComputing = false;
+    let hintRequestId = 0;
+    let lastHintPress = -Infinity;
+    let currentToast = null;
+    let toastTimer = 0;
+    let feedbackTimer = 0;
+    let moveSerial = 0;
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(34, 1, .1, 100);
+    // Near-white ground light + a fill from below: sticker colours must stay readable on the underside.
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xdcdce4, 2.2));
+    const fillLight = new THREE.DirectionalLight(0xffffff, .7); fillLight.position.set(-5,-8,-7); scene.add(fillLight);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.4); keyLight.position.set(5,8,7); scene.add(keyLight);
+    const cubeRoot = new THREE.Group(); scene.add(cubeRoot);
+    const hintVisualRoot = new THREE.Group(); scene.add(hintVisualRoot);
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const stickerMeshes = [];
+    const hitMeshes = [];
+    const cubies = [];
+    const bodyGeometry = new THREE.BoxGeometry(.94,.94,.94);
+    const bodyMaterial = new THREE.MeshStandardMaterial({ color:0x2b2d42, roughness:.68, metalness:0 });
+    const stickerGeometry = new THREE.PlaneGeometry(.79,.79);
+    const hitGeometry = new THREE.PlaneGeometry(.94,.94);
+    const hitMaterial = new THREE.MeshBasicMaterial({ transparent:true, opacity:0, depthWrite:false, side:THREE.DoubleSide });
+    const symbolTextures = {};
+    const stickerMaterials = new Map();
+    const pendingHintRequests = new Map();
+    let hintWorker = null;
+
+    function startHintWorker() {
+      if (!("Worker" in window)) return;
+      try {
+        hintWorker = new Worker("./js/hint-worker.js?v=0.1.0", { type:"module" });
+        hintWorker.addEventListener("message", ({data})=>{
+          const pending=pendingHintRequests.get(data.id); if(!pending)return;
+          pendingHintRequests.delete(data.id);
+          if(data.error)pending.reject(new Error(data.error)); else pending.resolve(data);
+        });
+        hintWorker.addEventListener("error", ()=>{
+          hintWorker?.terminate(); hintWorker=null;
+          pendingHintRequests.forEach(({reject})=>reject(new Error("Hint worker unavailable"))); pendingHintRequests.clear();
+        });
+      } catch { hintWorker=null; }
+    }
+    startHintWorker();
+
+    function loadLanguage() {
+      try {
+        const stored=localStorage.getItem(LANGUAGE_KEY);
+        if(stored==="ja"||stored==="en")return stored;
+      } catch { /* Device language remains the fallback. */ }
+      return (navigator.language || "").toLowerCase().startsWith("ja") ? "ja" : "en";
+    }
+    function saveLanguage() { try { localStorage.setItem(LANGUAGE_KEY,language); } catch { /* Storage is optional. */ } }
+    function loadProgress() {
+      try {
+        const parsed=JSON.parse(localStorage.getItem(STORAGE_KEY));
+        const best={};
+        if(parsed&&typeof parsed==="object"&&parsed.best&&typeof parsed.best==="object"){
+          LEVELS.forEach(({id})=>{const value=parsed.best[id];if(Number.isInteger(value)&&value>=1&&value<=3)best[id]=value});
+        }
+        return {best};
+      }
+      catch { return { best:{} }; }
+    }
+    function saveProgress() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch { /* Storage is optional. */ } }
+    function t(key, values={}) { return Object.entries(values).reduce((text,[name,value])=>text.replace(`{${name}}`,value),TEXT[language][key]); }
+    function notation(move) { return move.replace("'", "′"); }
+    function vector(values) { return new THREE.Vector3(...values); }
+
+    function textureFor(face) {
+      if (symbolTextures[face]) return symbolTextures[face];
+      const c = document.createElement("canvas"); c.width=128; c.height=128;
+      const context = c.getContext("2d"); context.fillStyle=CSS_COLORS[face]; context.fillRect(0,0,128,128);
+      context.fillStyle = face === "U" || face === "D" ? "#2B2D42" : "#fff";
+      context.font = "bold 62px system-ui"; context.textAlign="center"; context.textBaseline="middle";
+      context.fillText(SYMBOLS[face],64,69);
+      const texture = new THREE.CanvasTexture(c); texture.colorSpace=THREE.SRGBColorSpace;
+      symbolTextures[face]=texture; return texture;
+    }
+
+    function stickerMaterial(face) {
+      const key=`${face}:${symbolsOn?1:0}`;
+      if(!stickerMaterials.has(key))stickerMaterials.set(key,new THREE.MeshStandardMaterial({ color:symbolsOn ? 0xffffff : COLORS[face], roughness:.72, map:symbolsOn ? textureFor(face) : null }));
+      return stickerMaterials.get(key);
+    }
+
+    function addSticker(cubie, face, faceletIndex, x, y, z, colorFace) {
+      const normal = vector(FACE_FRAME[face].n);
+      const sticker = new THREE.Mesh(stickerGeometry,stickerMaterial(colorFace));
+      sticker.position.copy(normal.multiplyScalar(.476));
+      sticker.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), vector(FACE_FRAME[face].n));
+      sticker.userData = { sticker:true, face, faceletIndex, colorFace, cubePosition:new THREE.Vector3(x,y,z) };
+      const hitPlane = new THREE.Mesh(hitGeometry,hitMaterial);
+      hitPlane.position.copy(vector(FACE_FRAME[face].n).multiplyScalar(.481));
+      hitPlane.quaternion.copy(sticker.quaternion);
+      hitPlane.userData={ hit:true,face,faceletIndex,cubePosition:new THREE.Vector3(x,y,z) };
+      cubie.add(sticker,hitPlane); stickerMeshes.push(sticker); hitMeshes.push(hitPlane);
+    }
+
+    function buildCube(state = game.state) {
+      clearHintVisuals();
+      while (cubeRoot.children.length) {
+        const child=cubeRoot.children[0]; cubeRoot.remove(child);
+        child.traverse((part)=>{
+          if(part.geometry && part.geometry!==bodyGeometry && part.geometry!==stickerGeometry && part.geometry!==hitGeometry)part.geometry.dispose();
+          if(part.material && part.material!==bodyMaterial && part.material!==hitMaterial && ![...stickerMaterials.values()].includes(part.material))part.material.dispose();
+        });
+      }
+      stickerMeshes.length=0; hitMeshes.length=0; cubies.length=0;
+      for (let x=-1;x<=1;x+=1) for (let y=-1;y<=1;y+=1) for (let z=-1;z<=1;z+=1) {
+        const cubie = new THREE.Group(); cubie.position.set(x,y,z);
+        const body = new THREE.Mesh(bodyGeometry,bodyMaterial); cubie.add(body);
+        for (let index=0;index<54;index+=1) {
+          const geometry=faceletGeometry(index);
+          if (geometry.position[0]===x && geometry.position[1]===y && geometry.position[2]===z) addSticker(cubie,geometry.face,index,x,y,z,state[index]);
+        }
+        cubeRoot.add(cubie); cubies.push(cubie);
+      }
+      render();
+    }
+
+    function updateStickerMaterials() {
+      stickerMeshes.forEach((mesh)=>{ mesh.material=stickerMaterial(mesh.userData.colorFace); });
+      buildTarget(); render();
+    }
+
+    function cameraRadius() {
+      const halfVertical=THREE.MathUtils.degToRad(camera.fov/2);
+      const halfHorizontal=Math.atan(Math.tan(halfVertical)*camera.aspect);
+      return 2.65/Math.sin(Math.min(halfVertical,halfHorizontal)*.72);
+    }
+    function updateCamera() {
+      const radius=cameraRadius();
+      camera.position.set(radius*Math.cos(pitch)*Math.sin(yaw),radius*Math.sin(pitch),radius*Math.cos(pitch)*Math.cos(yaw));
+      camera.lookAt(0,0,0); if(hintArrowMove)buildHintArrow(hintArrowMove); render();
+    }
+    function resetView() { yaw=.7; pitch=.48; updateCamera(); }
+    function resize() {
+      const rect=canvas.getBoundingClientRect();
+      renderer.setSize(rect.width,rect.height,false); camera.aspect=rect.width/Math.max(rect.height,1); camera.updateProjectionMatrix(); updateCamera();
+    }
+    function render() { renderer.render(scene,camera); }
+    new ResizeObserver(resize).observe($("gameArea"));
+    window.addEventListener("orientationchange",resize);
+
+    function clearHintVisuals(resetTier=false) {
+      cancelAnimationFrame(hintVisualFrame); hintVisualFrame=0;
+      hintArrowMove=null;
+      if(hintNudgePivot){
+        hintNudgePivot.quaternion.identity();
+        [...hintNudgePivot.children].forEach((cubie)=>cubeRoot.attach(cubie));
+        cubeRoot.remove(hintNudgePivot); hintNudgePivot=null;
+      }
+      hintFrameState=null;
+      while(hintVisualRoot.children.length){const child=hintVisualRoot.children[0];hintVisualRoot.remove(child);child.traverse((part)=>{part.geometry?.dispose?.();if(part.material&&!Array.isArray(part.material))part.material.dispose?.()})}
+      if(resetTier){shownHintTier=0;shownHint=null}
+      render();
+    }
+
+    function angleDelta(from,to) {
+      let delta=(to-from)%(Math.PI*2);
+      if(delta>Math.PI)delta-=Math.PI*2;
+      if(delta < -Math.PI)delta+=Math.PI*2;
+      return delta;
+    }
+
+    function cameraDirection(candidateYaw=yaw,candidatePitch=pitch) {
+      return new THREE.Vector3(
+        Math.cos(candidatePitch)*Math.sin(candidateYaw),
+        Math.sin(candidatePitch),
+        Math.cos(candidatePitch)*Math.cos(candidateYaw),
+      );
+    }
+
+    function hintViewTarget(layer) {
+      const frame=MOVE_FRAME[layer],axis=vector(frame.axis),current=cameraDirection();
+      const faceVisible=layer.length===1&&!"MES".includes(layer)&&current.dot(axis)>=.45;
+      const perpendicular=[];
+      for(let i=0;i<3;i+=1)if(Math.abs(axis.getComponent(i))<.5)perpendicular.push(i);
+      const sliceVisible="MES".includes(layer)&&perpendicular.every((index)=>Math.abs(current.getComponent(index))>=.32);
+      if(faceVisible||sliceVisible)return null;
+
+      let best=null;
+      for(let pitchStep=0;pitchStep<=84;pitchStep+=1){
+        const candidatePitch=-1.05+pitchStep*(2.1/84);
+        for(let yawStep=0;yawStep<120;yawStep+=1){
+          const candidateYaw=-Math.PI+yawStep*(Math.PI*2/120),direction=cameraDirection(candidateYaw,candidatePitch);
+          const valid="MES".includes(layer)
+            ? perpendicular.every((index)=>Math.abs(direction.getComponent(index))>=.34)
+            : direction.dot(axis)>=.58;
+          if(!valid)continue;
+          const change=Math.acos(THREE.MathUtils.clamp(current.dot(direction),-1,1));
+          const score=change+Math.abs(candidatePitch-pitch)*.002+Math.abs(angleDelta(yaw,candidateYaw))*.001;
+          if(!best||score<best.score)best={yaw:yaw+angleDelta(yaw,candidateYaw),pitch:candidatePitch,score};
+        }
+      }
+      return best;
+    }
+
+    function orbitForHint(layer) {
+      const target=hintViewTarget(layer);
+      if(!target)return Promise.resolve(true);
+      const activeSession=session,startYaw=yaw,startPitch=pitch,began=performance.now();
+      cameraOrbiting=true;animating=true;gesture=null;updateUI();
+      return new Promise((resolve)=>{
+        function frame(now){
+          if(activeSession!==session){cameraOrbiting=false;animating=false;resolve(false);return}
+          const raw=Math.min(1,(now-began)/450),eased=raw<.5?4*raw*raw*raw:1-Math.pow(-2*raw+2,3)/2;
+          yaw=THREE.MathUtils.lerp(startYaw,target.yaw,eased);pitch=THREE.MathUtils.lerp(startPitch,target.pitch,eased);updateCamera();
+          if(raw<1){requestAnimationFrame(frame);return}
+          cameraOrbiting=false;animating=false;updateUI();resolve(true);
+        }
+        requestAnimationFrame(frame);
+      });
+    }
+
+    function showToast(key, params={}, duration=2600) {
+      const activeSession=session, token=Symbol("toast"); currentToast={key,params,duration,token};
+      clearTimeout(toastTimer); renderToast();
+      toastTimer=window.setTimeout(()=>{if(activeSession===session&&currentToast?.token===token){$("hint").style.opacity="0";currentToast=null}},duration);
+      return token;
+    }
+
+    function dismissToast(token=null) {
+      if(token&&currentToast?.token!==token)return;
+      clearTimeout(toastTimer);currentToast=null;$("hint").style.opacity="0";
+    }
+
+    function renderToast() {
+      if(!currentToast)return;
+      const toast=$("hint"); toast.replaceChildren(document.createTextNode(t(currentToast.key,currentToast.params)));
+      if(currentToast.params.move){const small=document.createElement("small");small.textContent=`(${notation(currentToast.params.move)})`;toast.appendChild(small)}
+      toast.style.opacity="1";
+    }
+
+    function showMoveFeedback(judgement) {
+      const feedback=$("moveFeedback");
+      clearTimeout(feedbackTimer);dismissToast();
+      feedback.classList.toggle("wrong",judgement==="wrong");
+      feedback.querySelector("strong").textContent=judgement==="right"?"✓":"?";
+      feedback.querySelector("b").textContent=t(judgement==="right"?"nice":"notQuite");
+      const detail=feedback.querySelector("small");detail.textContent=judgement==="wrong"?t("undoTry"):"";detail.hidden=judgement!=="wrong";
+      feedback.classList.add("show");
+      feedbackTimer=window.setTimeout(()=>feedback.classList.remove("show"),1600);
+    }
+
+    function buildHintArrow(move) {
+      [...hintVisualRoot.children].filter((child)=>child.userData.hintArrow).forEach((child)=>{hintVisualRoot.remove(child);child.geometry?.dispose?.();child.material?.dispose?.()});
+      if(!move)return;
+      hintArrowMove=move;
+      const {axis,direction}=animationParts(move),frame=MOVE_FRAME[move[0]];
+      const radial=camera.position.clone().addScaledVector(axis,-camera.position.dot(axis));
+      if(radial.lengthSq()<.001)radial.set(1,0,0).addScaledVector(axis,-axis.x);
+      radial.normalize();
+      const centre=axis.clone().multiplyScalar(frame.layer),radius=2.3,halfSweep=THREE.MathUtils.degToRad(60),points=[];
+      for(let i=0;i<=40;i+=1){const angle=direction*(-halfSweep+i/40*halfSweep*2);points.push(centre.clone().add(radial.clone().applyAxisAngle(axis,angle).multiplyScalar(radius)))}
+      const curve=new THREE.CatmullRomCurve3(points),darkMaterial=new THREE.MeshBasicMaterial({color:0x2b2d42,depthTest:true,side:THREE.BackSide}),brightMaterial=new THREE.MeshBasicMaterial({color:0xffd23f,depthTest:true});
+      const edge=new THREE.Mesh(new THREE.TubeGeometry(curve,48,.105,10,false),darkMaterial);edge.userData.hintArrow=true;hintVisualRoot.add(edge);
+      const tube=new THREE.Mesh(new THREE.TubeGeometry(curve,48,.072,10,false),brightMaterial);tube.userData.hintArrow=true;hintVisualRoot.add(tube);
+      const tip=points.at(-1),tangent=tip.clone().sub(points.at(-2)).normalize();
+      const headEdge=new THREE.Mesh(new THREE.ConeGeometry(.27,.58,20),darkMaterial.clone());
+      headEdge.position.copy(tip).addScaledVector(tangent,-.29);headEdge.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),tangent);headEdge.userData.hintArrow=true;hintVisualRoot.add(headEdge);
+      const head=new THREE.Mesh(new THREE.ConeGeometry(.21,.50,20),brightMaterial.clone());
+      head.position.copy(tip).addScaledVector(tangent,-.25);head.quaternion.copy(headEdge.quaternion);head.userData.hintArrow=true;hintVisualRoot.add(head);
+    }
+
+    function slabFrame(layer) {
+      const frame=MOVE_FRAME[layer],axisIndex=frame.axis.findIndex((value)=>value!==0);
+      const dimensions=[3.10,3.10,3.10];dimensions[axisIndex]=1.08;
+      const group=new THREE.Group();group.position.copy(vector(frame.axis).multiplyScalar(frame.layer));
+      const addEdges=(thickness,color,role)=>{
+        const material=new THREE.MeshBasicMaterial({color,transparent:true,opacity:1,depthTest:true,depthWrite:false});
+        const [width,height,depth]=dimensions;
+        for(const y of [-height/2,height/2])for(const z of [-depth/2,depth/2]){const edge=new THREE.Mesh(new THREE.BoxGeometry(width,thickness,thickness),material.clone());edge.position.set(0,y,z);edge.renderOrder=role==="border"?1:2;edge.userData.frameRole=role;group.add(edge)}
+        for(const x of [-width/2,width/2])for(const z of [-depth/2,depth/2]){const edge=new THREE.Mesh(new THREE.BoxGeometry(thickness,height,thickness),material.clone());edge.position.set(x,0,z);edge.renderOrder=role==="border"?1:2;edge.userData.frameRole=role;group.add(edge)}
+        for(const x of [-width/2,width/2])for(const y of [-height/2,height/2]){const edge=new THREE.Mesh(new THREE.BoxGeometry(thickness,thickness,depth),material.clone());edge.position.set(x,y,0);edge.renderOrder=role==="border"?1:2;edge.userData.frameRole=role;group.add(edge)}
+        material.dispose();
+      };
+      addEdges(.13,0x2b2d42,"border");
+      addEdges(.08,0xffd23f,"bright");
+      group.userData.hintFrame=true;
+      return group;
+    }
+
+    function showLayerHint(layer, withArrow=false, move=null) {
+      clearHintVisuals();
+      const frame=MOVE_FRAME[layer],axis=vector(frame.axis);
+      const highlightedCubies=cubies.filter((cubie)=>Math.round(cubie.position.dot(axis))===frame.layer);
+      hintFrameState=slabFrame(layer);hintVisualRoot.add(hintFrameState);
+      if(withArrow&&move)buildHintArrow(move);
+      const activeSession=session, reduced=matchMedia("(prefers-reduced-motion:reduce)").matches;
+      const nudgeStart=performance.now(),nudgeDirection=move?animationParts(move).direction:0;
+      if(withArrow&&move&&!reduced){hintNudgePivot=new THREE.Group();cubeRoot.add(hintNudgePivot);highlightedCubies.forEach((cubie)=>hintNudgePivot.attach(cubie))}
+      function pulse(now){if(activeSession!==session||!hintFrameState)return;
+        const wave=reduced?1:.5+.5*Math.sin(now*Math.PI*2/1000),opacity=reduced?1:.6+wave*.4,scale=reduced?1:.97+wave*.06;
+        hintFrameState.scale.setScalar(scale);hintFrameState.children.forEach((part)=>{part.material.opacity=part.userData.frameRole==="border"?Math.min(1,opacity+.08):opacity});
+        if(hintNudgePivot){const elapsed=Math.min(now-nudgeStart,1200),cycle=elapsed/600,within=cycle%1,rock=cycle<2?Math.sin(within*Math.PI):0;hintNudgePivot.quaternion.setFromAxisAngle(axis,nudgeDirection*THREE.MathUtils.degToRad(15)*rock)}
+        render();if(!reduced)hintVisualFrame=requestAnimationFrame(pulse)}
+      if(reduced)pulse(performance.now());else hintVisualFrame=requestAnimationFrame(pulse);
+    }
+
+    function setRay(event) {
+      const rect=canvas.getBoundingClientRect();
+      pointer.x=((event.clientX-rect.left)/rect.width)*2-1; pointer.y=-((event.clientY-rect.top)/rect.height)*2+1;
+      raycaster.setFromCamera(pointer,camera);
+      return raycaster.intersectObjects(hitMeshes,false)[0] || null;
+    }
+
+    function projectAxis(axis) {
+      const origin=new THREE.Vector3(0,0,0).project(camera);
+      const end=axis.clone().project(camera);
+      return new THREE.Vector2(end.x-origin.x,-(end.y-origin.y)).normalize();
+    }
+
+    function screenVector(from,to) {
+      const a=from.clone().project(camera),b=to.clone().project(camera);
+      return new THREE.Vector2(b.x-a.x,-(b.y-a.y));
+    }
+
+    function moveFromSwipe(hit, dx, dy) {
+      const { face, cubePosition }=hit.object.userData;
+      const frame=FACE_FRAME[face];
+      const right=vector(frame.r), down=vector(frame.d);
+      const screenRight=projectAxis(right), screenDown=projectAxis(down);
+      const swipe=new THREE.Vector2(dx,dy).normalize();
+      const horizontal=Math.abs(swipe.dot(screenRight))>=Math.abs(swipe.dot(screenDown));
+      const selector=horizontal ? down : right;
+      const coordinate=Math.round(cubePosition.dot(selector));
+      const layerNormal=coordinate===0
+        ? vector(MOVE_FRAME[["M","E","S"].find((name)=>Math.abs(selector.dot(vector(MOVE_FRAME[name].axis)))>.9)].axis)
+        : selector.clone().multiplyScalar(coordinate);
+      const layerName=coordinate===0
+        ? ["M","E","S"].find((name)=>Math.abs(layerNormal.dot(vector(MOVE_FRAME[name].axis)))>.9)
+        : FACE_FROM_NORMAL.get([Math.round(layerNormal.x),Math.round(layerNormal.y),Math.round(layerNormal.z)].join(","));
+      const candidates=[layerName,`${layerName}'`];
+      let best=candidates[0], bestDot=-Infinity;
+      for (const candidate of candidates) {
+        const direction=candidate.endsWith("'") ? 1 : -1;
+        const faceNormal=new THREE.Vector3(0,0,1).applyQuaternion(hit.object.getWorldQuaternion(new THREE.Quaternion()));
+        const axis=layerNormal.clone().applyQuaternion(cubeRoot.getWorldQuaternion(new THREE.Quaternion()));
+        const tangent=new THREE.Vector3().crossVectors(axis,faceNormal).multiplyScalar(direction*.25);
+        const motion=screenVector(hit.point,hit.point.clone().add(tangent)).normalize();
+        const score=motion.dot(swipe);
+        if (score>bestDot) { bestDot=score; best=candidate; }
+      }
+      return best;
+    }
+
+    function requestMove(move) {
+      if (replaying || solvedLock || modalOpen() || cameraOrbiting) return;
+      if (animating) { if (!queuedMove) queuedMove=move; return; }
+      animateMove(move,true);
+    }
+
+    function animationParts(move) {
+      const frame=MOVE_FRAME[move[0]],axis=vector(frame.axis);
+      return { axis, parts:cubies.filter((cubie)=>Math.round(cubie.position.dot(axis))===frame.layer), direction:move.endsWith("'")?1:-1 };
+    }
+
+    function animateMove(move, countMove, duration=150, activeSession=session) {
+      return new Promise((resolve) => {
+        if(activeSession!==session){resolve(false);return;}
+        const hintedContext=countMove&&shownHintTier>=1&&shownHintTier<=2&&shownHint?.exact
+          ? {before:game.state,beforeDistance:shownHint.distance,beforeStateKey:shownHint.stateKey}
+          : null;
+        const thisMoveSerial=countMove?++moveSerial:moveSerial;
+        if(countMove){$("undoButton").classList.remove("hint-wrong");clearHintVisuals(true)}
+        animating=true;
+        const {axis,parts,direction}=animationParts(move);
+        const pivot=new THREE.Group(); cubeRoot.add(pivot); parts.forEach((part)=>pivot.attach(part));
+        const began=performance.now();
+        function frame(now) {
+          if(activeSession!==session){resolve(false);return;}
+          const raw=Math.min(1,(now-began)/duration); const eased=1-Math.pow(1-raw,3);
+          pivot.quaternion.setFromAxisAngle(axis,direction*Math.PI/2*eased); render();
+          if (raw<1) { requestAnimationFrame(frame); return; }
+          if (countMove) game.turn(move); else replayState=applyMove(replayState,move);
+          if(countMove && game.isSolved()) solvedLock=true;
+          buildCube(countMove ? game.state : replayState);
+          animating=false; updateUI(); resolve(true);
+          if(countMove&&hintedContext&&!solvedLock)judgeHintedTurn(hintedContext,game.state,thisMoveSerial);
+          if (countMove && solvedLock) window.setTimeout(()=>{if(activeSession===session)showWin();},170);
+          else if (queuedMove) { const queued=queuedMove; queuedMove=null; requestMove(queued); }
+        }
+        requestAnimationFrame(frame);
+      });
+    }
+
+    let gesture=null;
+    canvas.addEventListener("pointerdown",(event)=>{
+      if (gesture || replaying || animating || solvedLock || modalOpen()) return;
+      canvas.setPointerCapture(event.pointerId);
+      gesture={ pointerId:event.pointerId,x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY,hit:setRay(event),recognized:false };
+    });
+    canvas.addEventListener("pointermove",(event)=>{
+      if(modalOpen()){gesture=null;return}
+      if (!gesture || event.pointerId!==gesture.pointerId || replaying || animating || solvedLock) return;
+      const totalX=event.clientX-gesture.x,totalY=event.clientY-gesture.y;
+      if (gesture.hit) {
+        if (!gesture.recognized && Math.hypot(totalX,totalY)>=12) {
+          gesture.recognized=true; requestMove(moveFromSwipe(gesture.hit,totalX,totalY));
+        }
+      } else {
+        yaw-=(event.clientX-gesture.lastX)*.009; pitch=Math.max(-1.05,Math.min(1.05,pitch+(event.clientY-gesture.lastY)*.009)); updateCamera();
+      }
+      gesture.lastX=event.clientX; gesture.lastY=event.clientY;
+    });
+    const endGesture=(event)=>{ if(gesture && event.pointerId===gesture.pointerId)gesture=null; };
+    canvas.addEventListener("pointerup",endGesture); canvas.addEventListener("pointercancel",endGesture);
+    document.addEventListener("gesturestart",(event)=>event.preventDefault(),{passive:false});
+
+    function undo() {
+      if (animating || replaying || solvedLock || modalOpen() || !game.canUndo) return;
+      animateUndo(game.undoMove);
+    }
+    async function animateUndo(move) {
+      const activeSession=session;
+      moveSerial+=1;$("undoButton").classList.remove("hint-wrong");
+      clearHintVisuals(true);
+      animating=true;
+      const {axis,parts,direction}=animationParts(move); const pivot=new THREE.Group(); cubeRoot.add(pivot); parts.forEach((part)=>pivot.attach(part));
+      const began=performance.now();
+      const completed=await new Promise((resolve)=>{ function frame(now){ if(activeSession!==session){resolve(false);return;} const raw=Math.min(1,(now-began)/150),eased=1-Math.pow(1-raw,3); pivot.quaternion.setFromAxisAngle(axis,direction*Math.PI/2*eased); render(); if(raw<1) requestAnimationFrame(frame); else resolve(true); } requestAnimationFrame(frame); });
+      if(!completed||activeSession!==session)return;
+      game.undo(); if(game.undoCount>=3&&!game.hintTier)$("hintButton").classList.add("nudge"); solvedLock=game.isSolved(); buildCube(); animating=false; updateUI(); if(solvedLock)window.setTimeout(()=>{if(activeSession===session)showWin();},170);
+    }
+
+    function randomVariant() {
+      let k;
+      do { k=Math.floor(Math.random()*ROTATIONS.length); } while(ROTATIONS.length>1 && k===lastVariant);
+      lastVariant=k; return k;
+    }
+
+    function startLevel(index) {
+      session+=1; clearTimeout(hintNudgeTimer); clearHintVisuals(true); levelIndex=index; level=variantOf(LEVELS[index],randomVariant()); game=createGame(level); animating=false; queuedMove=null; replaying=false; solvedLock=false; gesture=null; answerConfirmed=false;
+      moveSerial+=1;hintComputing=false; hintRequestId+=1; replayState=[];clearTimeout(toastTimer);clearTimeout(feedbackTimer);currentToast=null;
+      $("undoButton").classList.remove("hint-wrong");$("moveFeedback").classList.remove("show");
+      $("hintButton").classList.remove("nudge"); const activeSession=session; hintNudgeTimer=window.setTimeout(()=>{if(activeSession===session&&!solvedLock&&!game.hintTier)$("hintButton").classList.add("nudge")},60000);
+      $("levelsModal").hidden=true; $("winModal").hidden=true; $("confirmModal").hidden=true; buildCube(); buildTarget(); buildMoveButtons(); updateUI(); showToast("hint",{},5000);
+    }
+    function interactionLocked(){return modalOpen()||replaying||animating||solvedLock;}
+    function updateUI() {
+      $("brand").textContent=language==="ja"?"手数":"Tekazu";
+      document.documentElement.lang=language;
+      $("gameArea").setAttribute("aria-label",t("puzzleLabel"));$("viewReset").setAttribute("aria-label",t("resetView"));
+      $("levelLabel").textContent=`${t("level")} ${level.id}`;
+      $("parLabel").textContent=t("par",{n:level.par});
+      const cap=$("capBadge"); cap.style.display=game.starCap<3?"inline":"none"; cap.textContent=game.starCap===1?t("answerCap"):t("hintCap");
+      $("movesLabel").textContent=language==="ja"?t("counter",{n:game.movesUsed}):t(game.movesUsed===1?"counterOne":"counterMany",{n:game.movesUsed});
+      $("langButton").textContent=language==="ja"?"EN":"日本語";
+      $("undoButton").querySelector("span").textContent=t("undo"); $("undoButton").disabled=!game.canUndo || interactionLocked();
+      $("restartButton").querySelector("span").textContent=t("restart"); $("restartButton").disabled=interactionLocked();
+      $("hintButton").querySelector("span").textContent=t("hintButton"); $("hintButton").disabled=interactionLocked()||hintComputing;
+      $("levelsButton").disabled=interactionLocked();
+      $("levelsButton").querySelector("span").textContent=t("levels"); $("movesToggle").querySelector("span").textContent=t("buttons"); $("symbolsToggle").querySelector("span").textContent=t("symbols");
+      $("langButton").disabled=interactionLocked(); $("movesToggle").disabled=interactionLocked(); $("symbolsToggle").disabled=interactionLocked(); $("viewReset").disabled=interactionLocked();
+      ["undoButton","restartButton","hintButton","levelsButton","movesToggle","symbolsToggle"].forEach((id)=>$(id).setAttribute("aria-label",$(id).textContent.trim()));
+      $("historyTitle").textContent=t("history");
+      $("targetTitle").textContent=level.kind==="pattern"?t("patternTarget",{name:level.patternName[language]}):t("solve");
+      $("history").innerHTML=game.history.map((move)=>`<span>${notation(move)}</span>`).join("");
+      $("historyStrip").scrollLeft=$("historyStrip").scrollWidth;
+      $("levelsTitle").textContent=t("choose"); $("levelsIntro").textContent=""; $("closeLevels").textContent=t("close");
+      buildMoveButtons(); buildTarget();
+      buildLevelGrid();
+      if(!$("confirmModal").hidden){$("confirmText").textContent=t("answerConfirm");$("confirmCancel").textContent=t("cancel");$("confirmYes").textContent=t("yes")}
+      renderToast();
+    }
+    function buildTarget() {
+      const card=$("targetCard"); card.hidden=level.kind==="solve"&&!wideLayout();
+      $("targetTitle").textContent=level.kind==="pattern"?t("patternTarget",{name:level.patternName[language]}):t("solve");
+      const net=$("targetNet"); net.hidden=level.kind!=="pattern"; net.innerHTML="";
+      if (level.kind!=="pattern") return;
+      ["U","L","F","R","B","D"].forEach((face)=>{
+        const faceIndex=["U","R","F","D","L","B"].indexOf(face); const el=document.createElement("div"); el.className=`net-face net-${face}`;
+        for(let i=0;i<9;i+=1){const colorFace=level.target[faceIndex*9+i];const cell=document.createElement("span");cell.style.background=CSS_COLORS[colorFace];cell.style.color=colorFace==="U"||colorFace==="D"?"#2B2D42":"#fff";cell.textContent=symbolsOn?SYMBOLS[colorFace]:"";el.appendChild(cell)} net.appendChild(el);
+      });
+    }
+    function wideLayout(){return matchMedia("(min-width:760px) and (min-height:560px)").matches;}
+    function placeTargetCard() {
+      const wide=wideLayout();
+      const parent=wide?$("historyStrip"):$("gameArea");
+      if($("targetCard").parentElement!==parent) parent.appendChild($("targetCard")); buildTarget();
+    }
+    function buildMoveButtons() {
+      const panel=$("movePanel"); panel.innerHTML="";
+      const displayedState=replaying?replayState:game.state;
+      MOVES.forEach((move)=>{const face=move[0],slice="MES".includes(face),centre=slice?null:displayedState[["U","R","F","D","L","B"].indexOf(face)*9+4],button=document.createElement("button");button.type="button";button.className="move-btn";button.style.background=slice?"#596170":CSS_COLORS[centre];button.style.color=slice?"#fff":(centre==="U"||centre==="D"?"#2B2D42":"#fff");button.textContent=`${!slice&&symbolsOn?`${SYMBOLS[centre]} `:""}${face} ${move.endsWith("'")?"↺":"↻"}`;button.addEventListener("click",()=>requestMove(move));panel.appendChild(button)});
+      if(wideLayout())panel.classList.add("open");
+      $("movesToggle").setAttribute("aria-pressed",String(panel.classList.contains("open")));
+    }
+    function buildLevelGrid() {
+      const grid=$("levelGrid"); grid.innerHTML="";
+      LEVELS.forEach((item,index)=>{const button=document.createElement("button");button.type="button";button.className="level-tile";const best=saved.best[item.id]||0;const kind=item.kind==="pattern"?`${item.patternName[language]} ${t("pattern")}`:t("solveKind");const bonus=item.bonus?` · ${t("bonus")}`:"";const detail=`${kind}${bonus} · ${t("par",{n:item.par})}`;button.innerHTML=`<strong>${t("level")} ${item.id}</strong><span>${detail} · ${best?"⭐".repeat(best):t("clear")}</span>`;button.addEventListener("click",()=>startLevel(index));grid.appendChild(button)});
+    }
+    function showWin() {
+      if (!solvedLock || !game.isSolved() || replaying) return;
+      $("levelsModal").hidden=true; $("confirmModal").hidden=true;
+      clearTimeout(hintNudgeTimer); $("hintButton").classList.remove("nudge"); clearHintVisuals(true);
+      const stars=starsFor(game.movesUsed,level.par,game.starCap); saved.best[level.id]=Math.max(saved.best[level.id]||0,stars); saveProgress();
+      $("winTitle").textContent=t("done"); $("winStars").textContent="⭐".repeat(stars);
+      $("winMoves").textContent=language==="ja"?t("counter",{n:game.movesUsed}):t(game.movesUsed===1?"counterOne":"counterMany",{n:game.movesUsed});
+      const earnedThree=answerVisible(saved.best[level.id]||0);
+      const capLine=game.starCap<3?` · ${game.starCap===1?t("answerCap"):t("hintCap")}`:"";
+      $("shortest").textContent=(earnedThree?`${t("shortest")}: ${solutionFor(level).map(notation).join(" ")}`:t("threeHint",{par:level.par}))+capLine;
+      $("replayButton").hidden=!earnedThree; $("replayButton").textContent=t("watch"); $("retryButton").textContent=t("retry"); $("nextButton").textContent=t("next"); $("winModal").hidden=false; buildLevelGrid(); updateUI();
+    }
+    let replayState=[];
+    async function replaySolution() {
+      if(replaying)return; const activeSession=session,preReplayState=game.state; replaying=true; $("winModal").hidden=true; replayState=[...level.start]; buildCube(replayState); updateUI();
+      try {
+        for(const move of solutionFor(level)){
+          await new Promise((resolve)=>setTimeout(resolve,180));
+          if(activeSession!==session)return;
+          const completed=await animateMove(move,false,230,activeSession); if(!completed||activeSession!==session)return;
+        }
+      } finally {
+        if(activeSession===session){replaying=false;replayState=[];buildCube(preReplayState);$("winModal").hidden=false;updateUI()}
+      }
+    }
+
+    function markHintUsed(tier) {
+      game.useHint(tier); clearTimeout(hintNudgeTimer); $("hintButton").classList.remove("nudge"); updateUI();
+    }
+
+    async function playHintPath() {
+      if(replaying||animating||solvedLock)return;
+      const activeSession=session, hint=shownHint;
+      if(!hint)return;
+      shownHint=hint; shownHintTier=3; markHintUsed(3); replaying=true; replayState=game.state; clearHintVisuals(); updateUI();
+      try {
+        for(const move of hint.path){
+          if(activeSession!==session)return;
+          const completed=await animateMove(move,false,150,activeSession); if(!completed||activeSession!==session)return;
+          await new Promise((resolve)=>setTimeout(resolve,200));
+        }
+        await new Promise((resolve)=>setTimeout(resolve,800));
+      } finally {
+        if(activeSession===session){replaying=false;replayState=[];buildCube(game.state);updateUI();showToast("hintAfter",{},3200)}
+      }
+    }
+
+    function hintInWorker(state,history,activeSession,stateKey) {
+      if(!hintWorker)return Promise.reject(new Error("Hint worker unavailable"));
+      const id=++hintRequestId;
+      return new Promise((resolve,reject)=>{pendingHintRequests.set(id,{resolve,reject});hintWorker.postMessage({id,session:activeSession,stateKey,state,level,history,timeBudgetMs:1500})});
+    }
+
+    function judgeInWorker(before,after,beforeDistance,beforeStateKey,activeSession,stateKey) {
+      if(!hintWorker)return Promise.reject(new Error("Hint worker unavailable"));
+      const id=++hintRequestId;
+      return new Promise((resolve,reject)=>{pendingHintRequests.set(id,{resolve,reject});hintWorker.postMessage({id,type:"judge",session:activeSession,stateKey,before,after,beforeDistance,beforeStateKey,level,timeBudgetMs:1500})});
+    }
+
+    async function judgeHintedTurn(context,after,serial) {
+      const activeSession=session,stateKey=after.join("");
+      try {
+        const response=await judgeInWorker(context.before,after,context.beforeDistance,context.beforeStateKey,activeSession,stateKey);
+        if(activeSession!==session||serial!==moveSerial||stateKey!==game.state.join("")||solvedLock)return;
+        if(response.judgement==="right")showMoveFeedback("right");
+        if(response.judgement==="wrong"){$("undoButton").classList.add("hint-wrong");showMoveFeedback("wrong")}
+      } catch { /* No feedback is safer than guessing. */ }
+    }
+
+    async function computeHint() {
+      const activeSession=session,serial=moveSerial,state=game.state,history=game.history,stateKey=state.join("");
+      hintComputing=true;const thinkingToast=showToast("thinking",{},10000);updateUI();
+      try {
+        let response;
+        try { response=await hintInWorker(state,history,activeSession,stateKey); }
+        catch { await new Promise((resolve)=>requestAnimationFrame(resolve));response={session:activeSession,stateKey,hint:hintFor(state,level,{history,timeBudgetMs:200})}; }
+        if(response.session!==session||response.stateKey!==game.state.join("")||activeSession!==session||serial!==moveSerial||interactionLocked())return null;
+        return response.hint;
+      } finally { dismissToast(thinkingToast);if(activeSession===session){hintComputing=false;updateUI()} }
+    }
+
+    async function requestHint() {
+      if(replaying||animating||solvedLock||modalOpen()||hintComputing)return;
+      const now=performance.now();if(now-lastHintPress<350)return;lastHintPress=now;
+      if(shownHintTier>=3){playHintPath();return}
+      if(!shownHint){const computeSession=session,computeSerial=moveSerial,hint=await computeHint();if(!hint||computeSession!==session||computeSerial!==moveSerial||interactionLocked())return;shownHint=hint}
+      if(shownHintTier===0){const orbitSession=session,orbitSerial=moveSerial;if(!await orbitForHint(shownHint.layer)||orbitSession!==session||orbitSerial!==moveSerial||interactionLocked())return;shownHintTier=1;markHintUsed(1);showLayerHint(shownHint.layer);showToast("hintOne");return}
+      if(shownHintTier===1){const orbitSession=session,orbitSerial=moveSerial;if(!await orbitForHint(shownHint.layer)||orbitSession!==session||orbitSerial!==moveSerial||interactionLocked())return;shownHintTier=2;markHintUsed(2);showLayerHint(shownHint.layer,true,shownHint.move);showToast("hintTwo",{move:shownHint.move});return}
+      if(answerConfirmed){playHintPath();return}
+      $("confirmText").textContent=t("answerConfirm"); $("confirmCancel").textContent=t("cancel"); $("confirmYes").textContent=t("yes"); $("confirmModal").hidden=false;
+      gesture=null;updateUI();
+    }
+
+    function modalOpen(){return !$("levelsModal").hidden||!$("winModal").hidden||!$("confirmModal").hidden;}
+
+    $("undoButton").addEventListener("click",undo);
+    $("hintButton").addEventListener("click",requestHint);
+    $("restartButton").addEventListener("click",()=>{if(!interactionLocked())startLevel(levelIndex)});
+    $("levelsButton").addEventListener("click",()=>{if(!interactionLocked()){$("levelsModal").hidden=false;gesture=null;buildLevelGrid();updateUI()}});
+    $("closeLevels").addEventListener("click",()=>{$("levelsModal").hidden=true;updateUI()});
+    $("confirmCancel").addEventListener("click",()=>{$("confirmModal").hidden=true;updateUI()});
+    $("confirmYes").addEventListener("click",()=>{answerConfirmed=true;$("confirmModal").hidden=true;updateUI();playHintPath()});
+    $("langButton").addEventListener("click",()=>{if(interactionLocked())return;language=language==="ja"?"en":"ja";saveLanguage();updateUI();buildTarget()});
+    $("movesToggle").addEventListener("click",()=>{if(interactionLocked())return;const open=$("movePanel").classList.toggle("open");$("movesToggle").setAttribute("aria-pressed",String(open));resize()});
+    $("symbolsToggle").addEventListener("click",()=>{if(interactionLocked())return;symbolsOn=!symbolsOn;$("symbolsToggle").setAttribute("aria-pressed",String(symbolsOn));updateStickerMaterials();buildMoveButtons()});
+    $("viewReset").addEventListener("click",()=>{if(!interactionLocked())resetView()}); $("replayButton").addEventListener("click",replaySolution);
+    $("retryButton").addEventListener("click",()=>startLevel(levelIndex));
+    $("nextButton").addEventListener("click",()=>startLevel((levelIndex+1)%LEVELS.length));
+    window.addEventListener("keydown",(event)=>{if(modalOpen()||event.repeat||event.metaKey||event.ctrlKey||event.altKey)return;const face=event.key.toUpperCase();if(!"URFDLBMES".includes(face))return;event.preventDefault();requestMove(event.shiftKey?`${face}'`:face)});
+
+    matchMedia("(min-width:760px) and (min-height:560px)").addEventListener("change",()=>{const wide=wideLayout();$("movePanel").classList.toggle("open",wide);$("movesToggle").setAttribute("aria-pressed",String(wide));placeTargetCard()});
+    buildMoveButtons(); placeTargetCard(); startLevel(0); resetView();
+    if(location.protocol!=="file:"&&"serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js",{scope:"./"}).catch(()=>{});
+  </script>
+</body>
+</html>
