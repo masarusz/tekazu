@@ -44,6 +44,10 @@ For every release, update the version together in all literal `?v=` asset URLs, 
 
 ## Change Log
 
+### v0.2.2 — 2026-12-19
+
+- Japanese buttons and level names no longer break in the middle of a word
+
 ### v0.2.1 — 2026-12-19
 
 - Japanese text rewritten with normal kanji for players aged 10 and up
