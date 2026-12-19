@@ -2,6 +2,8 @@
 
 Tekazu is a small, offline-ready 3×3 cube puzzle game. Each level asks you to solve the cube or make a simple pattern in as few turns as possible. Every retry rotates the whole puzzle, so the challenge stays visual instead of becoming a memorised button sequence.
 
+**Play:** https://masarusz.github.io/tekazu/
+
 This is an original game and is not affiliated with any cube brand.
 
 ## How to play

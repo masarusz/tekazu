@@ -352,7 +352,7 @@ for(const result of levelResults){
 console.log("\nSTATIC RELEASE CHECKS");
 const WEB_ROOT=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 function filesBelow(directory){
-  return readdirSync(directory).flatMap((name)=>{const path=join(directory,name);return statSync(path).isDirectory()?filesBelow(path):[path]});
+  return readdirSync(directory).filter((name)=>name!==".git").flatMap((name)=>{const path=join(directory,name);return statSync(path).isDirectory()?filesBelow(path):[path]});
 }
 const textFiles=filesBelow(WEB_ROOT).filter((path)=>!path.endsWith(".png"));
 const brandPattern=new RegExp(["Ru","bik"].join(""),"i");
