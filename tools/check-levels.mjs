@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { availableParallelism } from "node:os";
+import { isMainThread, parentPort, workerData, Worker } from "node:worker_threads";
 import {
   FREE_FALLBACKS, FREE_MIXES, LEVELS, MOVES, ROTATIONS, SOLVED, VERSION, answerVisible, applyMove, applyMoves, continueAfterLast, createFreePuzzle, createGame,
   hintFor, inverse, isSameState, isSolved, judgeHintedMove, matchingFacelets, optimalDistance,
@@ -8,8 +10,9 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const failures = [];
-const check = (condition, message) => { if (!condition) failures.push(message); };
+let failures = [];
+let checkCount = 0;
+const check = (condition, message) => { checkCount += 1; if (!condition) failures.push(message); };
 const label = (move) => move.replace("'", "′");
 const sequenceLabel = (moves) => moves.map(label).join(" ");
 const stateKey = (state) => state.join("");
@@ -46,7 +49,13 @@ function distanceWithMoves(start, target, moves, maxDepth = 7) {
   return null;
 }
 
+async function main() {
 console.log(`Tekazu v${VERSION} release checker\n`);
+const parallelResultsPromise=runTaskPool([
+  ...LEVELS.map((level)=>({type:"level",id:level.id,weight:1000+level.par})),
+  ...FREE_MIXES.map((mix)=>({type:"mix",key:mix.key,weight:mix.key==="hard"?950:mix.key==="normal"?900:mix.key==="easy"?850:300})),
+  {type:"easy-sequences",weight:800},
+]);
 const LEVELS_SHA256 = "33ff7df0c5c68561a7eb7c551efa8294e71d3daea61763de708de0c0406c6a37";
 check(createHash("sha256").update(JSON.stringify(LEVELS)).digest("hex")===LEVELS_SHA256,"LEVELS changed from the pinned baseline definition");
 console.log(`LEVELS SHA-256\n  ${LEVELS_SHA256} pinned and unchanged\n`);
@@ -67,14 +76,11 @@ console.log("  Orientation-independent solved check: checked\n");
 
 console.log("OLD VS NEW LEVELS");
 console.log("  ID  Old par  New par  Old sequence       New sequence");
-const oldResults = [];
+const parallelResults=await parallelResultsPromise;
+const levelTaskResults=LEVELS.map((level)=>parallelResults.get(`level:${level.id}`));
+const oldResults = levelTaskResults.map(({core})=>({old:core.old,oldPar:core.oldPar}));
 for (let index = 0; index < LEVELS.length; index += 1) {
-  const old = OLD_SPECS[index];
-  const level = LEVELS[index];
-  const oldStart = old?.kind === "solve" ? applyMoves(SOLVED, old.scramble) : [...SOLVED];
-  const oldTarget = old?.kind === "solve" ? [...SOLVED] : old ? applyMoves(SOLVED, old.scramble) : [...SOLVED];
-  const oldPar = old ? distanceWithMoves(oldStart, oldTarget, FACE_MOVES, 7) : null;
-  oldResults.push({ old, oldPar });
+  const {old,oldPar}=oldResults[index],level=LEVELS[index];
   console.log(`  L${level.id}  ${String(oldPar ?? "—").padStart(7)}  ${String(level.par).padStart(7)}  ${(old ? sequenceLabel(old.scramble) : "—").padEnd(17)}  ${sequenceLabel(level.scramble)}`);
 }
 
@@ -92,11 +98,8 @@ console.log("  ID  Kind     Old  New  Optimal solutions  New optimal solution(s)
 const levelResults = [];
 for (let index = 0; index < LEVELS.length; index += 1) {
   const level = LEVELS[index];
-  const reference = solutionFor(level);
-  check(isSolved(applyMoves(level.start, reference), level.target), `L${level.id} reference does not reach target`);
-  const distance = optimalDistance(level.start, level.target, 7);
-  const solutions = distance === null ? [] : optimalSolutions(level.start, level.target, distance);
-  check(distance === level.par, `L${level.id} par ${level.par}, optimal ${distance}`);
+  const {reference,distance,solutions}=levelTaskResults[index].core;
+  mergeChecks(levelTaskResults[index].coreChecks);
   levelResults.push({ level, reference, distance, solutions });
   const solutionText = solutions.slice(0, 8).map(sequenceLabel).join(" / ") + (solutions.length > 8 ? " / …" : "");
   console.log(`  L${level.id}  ${level.kind.padEnd(7)}  ${String(oldResults[index].oldPar ?? "—").padStart(3)}  ${String(distance).padStart(3)}  ${String(solutions.length).padStart(17)}  ${solutionText}`);
@@ -172,112 +175,30 @@ console.log("  Tiers 0/1/2/3, tier escalation, restart reset, hinted undo, and 3
 console.log("\n24 ORIENTATION VARIANTS");
 check(ROTATIONS.length === 24, `Expected 24 rotations, found ${ROTATIONS.length}`);
 let variantChecks = 0;
-for (const baseLevel of LEVELS) {
-  for (let k = 0; k < ROTATIONS.length; k += 1) {
-    const variant = variantOf(baseLevel, k);
-    const reference = solutionFor(variant);
-    const distance = optimalDistance(variant.start, variant.target, 7);
-    check(distance === variant.par, `L${variant.id} V${k} par ${variant.par}, optimal ${distance}`);
-    check(isSolved(applyMoves(variant.start, reference), variant.target), `L${variant.id} V${k} reference does not reach target`);
-    const game = createGame(variant);
-    const wrong = MOVES.find((move) => move !== reference[0] && inverse(move) !== reference[0]);
-    game.turn(wrong);
-    game.undo();
-    reference.forEach((move) => game.turn(move));
-    check(game.isSolved(), `L${variant.id} V${k} wrong+undo+solution did not solve`);
-    check(game.movesUsed === variant.par + 2, `L${variant.id} V${k} undo count was ${game.movesUsed}`);
-    check(starsFor(game.movesUsed, variant.par) === 2, `L${variant.id} V${k} wrong+undo run was not 2 stars`);
-    variantChecks += 1;
-  }
+for (const [index,baseLevel] of LEVELS.entries()) {
+  mergeChecks(levelTaskResults[index].variantChecks);
+  variantChecks+=levelTaskResults[index].variant.count;
   console.log(`  L${baseLevel.id}: ${ROTATIONS.length} variants checked`);
 }
 console.log(`  ${variantChecks} total variants: optimality, reference, and par+2 / 2★ undo checked`);
 
-const distanceSamples=new Map();
-function stateAtDistance(level,distance){
-  const cacheKey=`${level.id}:${distance}`;
-  if(distanceSamples.has(cacheKey))return distanceSamples.get(cacheKey);
-  const random=mulberry32(0xD157A9+level.id*701+distance*37);
-  for(let attempt=0;attempt<200;attempt+=1){
-    const moves=[];
-    while(moves.length<distance){
-      const move=MOVES[Math.floor(random()*MOVES.length)],previous=moves.at(-1);
-      if(previous&&(move===inverse(previous)||move===previous))continue;
-      moves.push(move);
-    }
-    const state=applyMoves(level.target,moves);
-    if(optimalDistance(state,level.target,8)===distance){const sample={state,moves};distanceSamples.set(cacheKey,sample);return sample}
-  }
-  throw new Error(`Could not find L${level.id} state at distance ${distance}`);
-}
-
 console.log("\nHINTS FROM RANDOM MID-STATES");
 let hintChecks=0,exactHints=0,fallbackHints=0,totalHintMs=0,maxHintMs=0;
 const hintResults=[];
-for(const baseLevel of LEVELS){
-  let levelExact=0,levelFallback=0,levelMaxMs=0;
-  const random=mulberry32(0x71A2E0+baseLevel.id*4099);
-  const walks=[];
-  for(let sample=0;sample<20;sample+=1){
-    const length=sample%9,history=[];let state=[...baseLevel.start];
-    for(let step=0;step<length;step+=1){const move=MOVES[Math.floor(random()*MOVES.length)];history.push(move);state=applyMove(state,move)}
-    walks.push({length,history,state});
-  }
-  for(const distance of [5,6]){const sample=stateAtDistance(baseLevel,distance);walks.push({length:distance,history:[],state:sample.state,requiredDistance:distance})}
-  if(baseLevel.id===10){
-    const optimalFirstMoves=[...new Set(levelResults.find(({level})=>level.id===10).solutions.map((solution)=>solution[0]))];
-    for(const move of optimalFirstMoves)walks.push({length:1,history:[move],state:applyMove(baseLevel.start,move),l10After:move});
-  }
-  for(let k=0;k<ROTATIONS.length;k+=1){
-    const variant=variantOf(baseLevel,k),rotation=ROTATIONS[k];
-    for(const walk of walks){
-      const state=rotateState(walk.state,rotation),history=walk.history.map((move)=>rotateMove(move,rotation));
-      const began=performance.now(),hint=hintFor(state,variant,{history}),elapsed=performance.now()-began;
-      totalHintMs+=elapsed;maxHintMs=Math.max(maxHintMs,elapsed);levelMaxMs=Math.max(levelMaxMs,elapsed);hintChecks+=1;
-      if(hint.exact){exactHints+=1;levelExact+=1}else{fallbackHints+=1;levelFallback+=1}
-      check(isSolved(applyMoves(state,hint.path),variant.target),`L${baseLevel.id} V${k} walk ${walk.length} hint misses target`);
-      if(hint.exact){
-        check(hint.distance===hint.path.length,`L${baseLevel.id} V${k} exact distance mismatch`);
-        if(walk.length<=6){const optimal=optimalDistance(state,variant.target,8);check(hint.path.length===optimal,`L${baseLevel.id} V${k} walk ${walk.length} hint ${hint.path.length}, optimal ${optimal}`)}
-      }
-      if(walk.requiredDistance)check(hint.exact&&hint.distance===walk.requiredDistance,`L${baseLevel.id} V${k} required distance-${walk.requiredDistance} hint was ${hint.exact?hint.distance:"fallback"}`);
-      if(walk.l10After)check(hint.exact&&hint.distance===baseLevel.par-1,`L10 V${k} after ${walk.l10After} was not exact distance ${baseLevel.par-1}`);
-      if(hint.path.length){check(MOVES.includes(hint.move),`L${baseLevel.id} V${k} invalid first hint move`);check(hint.layer===hint.move[0],`L${baseLevel.id} V${k} hint layer mismatch`)}
-    }
-  }
-  hintResults.push({level:baseLevel,exact:levelExact,fallback:levelFallback,maxMs:levelMaxMs});
-  console.log(`  L${baseLevel.id}: ${ROTATIONS.length*walks.length} hints; ${levelExact} exact, ${levelFallback} fallback; max ${levelMaxMs.toFixed(1)} ms`);
+for(const [index,baseLevel] of LEVELS.entries()){
+  const result=levelTaskResults[index].hints;
+  mergeChecks(levelTaskResults[index].hintChecks);
+  totalHintMs+=result.totalMs;maxHintMs=Math.max(maxHintMs,result.maxMs);hintChecks+=result.checked;exactHints+=result.exact;fallbackHints+=result.fallback;
+  hintResults.push({level:baseLevel,exact:result.exact,fallback:result.fallback,maxMs:result.maxMs});
+  console.log(`  L${baseLevel.id}: ${result.checked} hints; ${result.exact} exact, ${result.fallback} fallback; max ${result.maxMs.toFixed(1)} ms`);
 }
 console.log(`  ${hintChecks} hints: ${exactHints} exact, ${fallbackHints} fallback; search max ${maxHintMs.toFixed(1)} ms, mean ${(totalHintMs/hintChecks).toFixed(2)} ms`);
 
 console.log("\nHINTED-MOVE JUDGEMENT");
-for(const level of LEVELS){
-  let right=0,wrong=0;
-  for(const beforeDistance of [5,6]){
-    const before=stateAtDistance(level,beforeDistance).state,beforeStateKey=stateKey(before);
-    for(const move of MOVES){
-      const after=applyMove(before,move),afterDistance=optimalDistance(after,level.target,8);
-      const expected=afterDistance!==null&&afterDistance<beforeDistance?"right":"wrong";
-      const actual=judgeHintedMove(before,after,level,{beforeDistance,beforeStateKey,timeBudgetMs:5000});
-      check(actual===expected,`L${level.id} d${beforeDistance} ${move} judgement ${actual}, expected ${expected} (${beforeDistance}→${afterDistance})`);
-      if(expected==="right")right+=1;else wrong+=1;
-    }
-    const lowering=MOVES.find((move)=>optimalDistance(applyMove(before,move),level.target,8)<beforeDistance);
-    const tiny=judgeHintedMove(before,applyMove(before,lowering),level,{beforeDistance,beforeStateKey,timeBudgetMs:1});
-    check(tiny==="unknown",`L${level.id} distance-${beforeDistance} tiny-budget judgement was ${tiny}`);
-    const staleBefore=applyMove(before,MOVES.find((move)=>move!==lowering));
-    const staleAfter=applyMove(staleBefore,MOVES.find((move)=>optimalDistance(applyMove(staleBefore,move),level.target,8)>=optimalDistance(staleBefore,level.target,8))||MOVES[0]);
-    const stale=judgeHintedMove(staleBefore,staleAfter,level,{beforeDistance,beforeStateKey,timeBudgetMs:5000});
-    check(stale==="unknown",`L${level.id} distance-${beforeDistance} stale beforeDistance returned ${stale}`);
-  }
-  const distanceFour=stateAtDistance(level,4).state;
-  const worsening=MOVES.find((move)=>optimalDistance(applyMove(distanceFour,move),level.target,8)===5);
-  check(Boolean(worsening),`L${level.id} distance-4 sample has no worsening move to distance 5`);
-  if(worsening){
-    const inflated=judgeHintedMove(distanceFour,applyMove(distanceFour,worsening),level,{beforeDistance:6,beforeStateKey:stateKey(distanceFour),timeBudgetMs:5000});
-    check(inflated==="wrong",`L${level.id} inflated beforeDistance judged worsening move ${inflated}, expected wrong`);
-  }
-  console.log(`  L${level.id}: distances 5/6; ${right} lowering moves right, ${wrong} other moves wrong; tiny and stale unknown`);
+for(const [index,level] of LEVELS.entries()){
+  const result=levelTaskResults[index].judgement;
+  mergeChecks(levelTaskResults[index].judgementChecks);
+  console.log(`  L${level.id}: distances 5/6; ${result.right} lowering moves right, ${result.wrong} other moves wrong; tiny and stale unknown`);
 }
 
 console.log("\nTIME-BUDGET FALLBACK");
@@ -296,7 +217,7 @@ console.log("\nTIME-BUDGET FALLBACK");
 console.log("\nFAR-OFF FALLBACK");
 let farFallbacks=0;
 for(const baseLevel of LEVELS.slice(-3)){
-  const random=mulberry32(0xFA4011+baseLevel.id),variant=variantOf(baseLevel,baseLevel.id%24);let found=null;
+  const random=workerMulberry32(0xFA4011+baseLevel.id),variant=variantOf(baseLevel,baseLevel.id%24);let found=null;
   for(let attempt=0;attempt<8&&!found;attempt+=1){let state=[...variant.start],history=[];for(let step=0;step<14+attempt;step+=1){const move=MOVES[Math.floor(random()*MOVES.length)];history.push(move);state=applyMove(state,move)}const hint=hintFor(state,variant,{history});if(!hint.exact)found={state,hint}}
   check(Boolean(found),`L${baseLevel.id} did not produce a far-off fallback sample`);
   if(found){check(isSolved(applyMoves(found.state,found.hint.path),variant.target),`L${baseLevel.id} fallback misses target`);farFallbacks+=1}
@@ -311,27 +232,14 @@ function repeatingScrambleRandom(scramble){
 }
 
 console.log("\nFREE MIX SCRAMBLES");
-let easySequences=0;
-for(const first of MOVES)for(const second of MOVES)for(const third of MOVES){
-  const scramble=[first,second,third];if(!freeRuleKept(scramble))continue;easySequences+=1;
-  check(optimalDistance(applyMoves(SOLVED,scramble),SOLVED,8)===3,`Easy sequence ${sequenceLabel(scramble)} is not distance 3`);
-}
-check(easySequences===2592,`Expected 2,592 easy sequences, found ${easySequences}`);
-const generatedFree={easy:[],normal:[],hard:[],full:[]};
+const easyTask=parallelResults.get("easy-sequences");
+mergeChecks(easyTask.checks);
+const easySequences=easyTask.count;
+const mixTaskResults=new Map(FREE_MIXES.map((mix)=>[mix.key,parallelResults.get(`mix:${mix.key}`)]));
 for(const [mixIndex,mix] of FREE_MIXES.entries()){
-  const count=mix.key==="full"?1000:200,seed=0xF2EE00+mixIndex*7919,random=mulberry32(seed);
-  for(let sample=0;sample<count;sample+=1){
-    const puzzle=createFreePuzzle(mix.key,random);generatedFree[mix.key].push(puzzle);
-    check(Object.isFrozen(puzzle)&&Object.isFrozen(puzzle.scramble)&&Object.isFrozen(puzzle.start),`${mix.key} puzzle is not frozen`);
-    check(puzzle.id===`free-${mix.key}`&&puzzle.mode==="free"&&puzzle.mix===mix.key,`${mix.key} puzzle metadata is wrong`);
-    check(puzzle.scramble.length===mix.turns,`${mix.key} scramble has ${puzzle.scramble.length} turns`);
-    check(freeRuleKept(puzzle.scramble),`${mix.key} scramble breaks the axis rule: ${sequenceLabel(puzzle.scramble)}`);
-    check(!isSolved(puzzle.start,puzzle.target),`${mix.key} puzzle is solved`);
-    check(isSameState(puzzle.start,applyMoves(SOLVED,puzzle.scramble)),`${mix.key} start does not match its scramble`);
-    if(mix.key!=="full")check(optimalDistance(puzzle.start,puzzle.target,8)===mix.turns,`${mix.key} puzzle is not distance ${mix.turns}`);
-    else if(sample<100)check(optimalDistance(puzzle.start,puzzle.target,8)===null,"Full puzzle is at distance 8 or less");
-  }
-  if(mix.key==="full")check(new Set(generatedFree.full.map(({scramble})=>scramble.join(" "))).size===1000,"Full mix generation did not produce 1,000 different puzzles");
+  const result=mixTaskResults.get(mix.key);
+  mergeChecks(result.generationChecks);
+  const count=result.generation.count;
   console.log(`  ${mix.key}: ${count} generated; ${mix.turns} turns; ${mix.hints?"hints":"no hints"}`);
 }
 check(FREE_MIXES.find(({key})=>key==="full")?.hints===false,"Full mix must have hints: false");
@@ -360,133 +268,45 @@ for(const [key,rejecting] of Object.entries(rejectingScrambles)){
 console.log("  Length, axis rule, target distance, and forced backup paths checked");
 
 console.log("\nFREE HINTS");
-for(const [mixIndex,mix] of FREE_MIXES.filter(({hints})=>hints).entries()){
-  const random=mulberry32(0xF4EE11+mixIndex*1237);let checked=0,exact=0,fallback=0;
-  for(let sample=0;sample<60;sample+=1){
-    const puzzle=generatedFree[mix.key][sample];
-    for(const extra of [0,1,3,6,12]){
-      const history=[];let state=[...puzzle.start];
-      for(let step=0;step<extra;step+=1){const move=MOVES[Math.floor(random()*MOVES.length)];history.push(move);state=applyMove(state,move)}
-      const hint=hintFor(state,puzzle,{history,timeBudgetMs:5000});checked+=1;
-      check(isSolved(applyMoves(state,hint.path),puzzle.target),`${mix.key} sample ${sample} +${extra} hint misses the goal`);
-      if(hint.exact){exact+=1;check(hint.path.length===optimalDistance(state,puzzle.target,8),`${mix.key} sample ${sample} +${extra} exact hint is not shortest`)}else fallback+=1;
-    }
-  }
-  const puzzle=generatedFree[mix.key][60],history=[];let state=[...puzzle.start];
-  for(let step=0;step<80&&optimalDistance(state,puzzle.target,8)!==null;step+=1){const move=MOVES[Math.floor(random()*MOVES.length)];history.push(move);state=applyMove(state,move)}
-  check(history.length>0&&optimalDistance(state,puzzle.target,8)===null,`${mix.key} did not reach distance > 8 for the fallback check`);
-  const distantFallback=hintFor(state,puzzle,{history,timeBudgetMs:5000});
-  check(distantFallback.exact===false,`${mix.key} distance > 8 hint did not use fallback`);
-  check(isSolved(applyMoves(state,distantFallback.path),puzzle.target),`${mix.key} distance > 8 fallback misses the goal`);
-  console.log(`  ${mix.key}: ${checked} states; ${exact} exact, ${fallback} fallback; distance > 8 fallback checked`);
+for(const mix of FREE_MIXES.filter(({hints})=>hints)){
+  const task=mixTaskResults.get(mix.key),result=task.hints;
+  mergeChecks(task.hintChecks);
+  console.log(`  ${mix.key}: ${result.checked} states; ${result.exact} exact, ${result.fallback} fallback; distance > 8 fallback checked`);
 }
 
 console.log("\nFREE ZERO-BUDGET HINTS");
 let zeroBudgetChecks=0;
-for(const [mixIndex,mix] of FREE_MIXES.filter(({hints})=>hints).entries()){
-  const random=mulberry32(0x0B0D60+mixIndex*2017);
-  for(let sample=0;sample<10;sample+=1){
-    const puzzle=generatedFree[mix.key][120+sample],history=[];let state=[...puzzle.start];
-    for(let turn=0;turn<3;turn+=1){
-      const hint=hintFor(state,puzzle,{history,timeBudgetMs:0});
-      check(hint.exact===false,`${mix.key} zero-budget sample ${sample} turn ${turn} was exact`);
-      check(isSolved(applyMoves(state,hint.path),puzzle.target),`${mix.key} zero-budget sample ${sample} turn ${turn} misses the goal`);
-      zeroBudgetChecks+=1;
-      if(turn===2)break;
-      const choices=MOVES.filter((move)=>optimalDistance(applyMove(state,move),puzzle.target,8)!==null);
-      check(choices.length>0,`${mix.key} zero-budget sample ${sample} has no within-8 turn`);
-      const move=choices[Math.floor(random()*choices.length)];history.push(move);state=applyMove(state,move);
-    }
-  }
+for(const mix of FREE_MIXES.filter(({hints})=>hints)){
+  const task=mixTaskResults.get(mix.key);
+  mergeChecks(task.zeroChecks);
+  zeroBudgetChecks+=task.zero.count;
 }
 console.log(`  ${zeroBudgetChecks} starts/turn states: 0 ms always fell back and every path reached the goal`);
 
 console.log("\nFOLLOWING FREE HINTS");
-for(const [mixIndex,mix] of FREE_MIXES.filter(({hints})=>hints).entries()){
-  const random=mulberry32(0xF01100+mixIndex*3571);let maxTurns=0;
-  for(let sample=0;sample<30;sample+=1){
-    const puzzle=generatedFree[mix.key][90+sample],history=[];let state=[...puzzle.start];
-    for(let wrong=0;wrong<3;wrong+=1){const move=MOVES[Math.floor(random()*MOVES.length)];history.push(move);state=applyMove(state,move)}
-    let followed=0;
-    while(!isSolved(state,puzzle.target)&&followed<40){const hint=hintFor(state,puzzle,{history,timeBudgetMs:5000});check(Boolean(hint.move),`${mix.key} sample ${sample} returned no move before solved`);if(!hint.move)break;history.push(hint.move);state=applyMove(state,hint.move);followed+=1}
-    check(isSolved(state,puzzle.target),`${mix.key} sample ${sample} did not solve by following hints`);maxTurns=Math.max(maxTurns,followed);
-  }
-  console.log(`  ${mix.key}: 30 puzzles solved after 3 extra turns; max ${maxTurns} followed hints`);
+for(const mix of FREE_MIXES.filter(({hints})=>hints)){
+  const task=mixTaskResults.get(mix.key);
+  mergeChecks(task.followingChecks);
+  console.log(`  ${mix.key}: 30 puzzles solved after 3 extra turns; max ${task.following.maxTurns} followed hints`);
 }
 
 console.log("\nFREE HINTED-MOVE BOUNDARY");
 {
-  let boundary=null;
-  for(const puzzle of generatedFree.hard){const after=puzzle.start;for(const move of MOVES){const before=applyMove(after,inverse(move));if(optimalDistance(before,puzzle.target,8)===null){boundary={puzzle,before,after,move};break}}if(boundary)break}
-  check(Boolean(boundary),"Could not find a free 9→8 boundary sample");
-  if(boundary){
-    const beforeKey=stateKey(boundary.before),right=judgeHintedMove(boundary.before,boundary.after,boundary.puzzle,{beforeStateKey:beforeKey,timeBudgetMs:5000});
-    check(right==="right",`Free 9→8 move was ${right}`);
-    const fartherMove=MOVES.find((move)=>optimalDistance(applyMove(boundary.before,move),boundary.puzzle.target,8)===null);check(Boolean(fartherMove),"9-distance sample has no beyond-8 neighbour");const farther=fartherMove?applyMove(boundary.before,fartherMove):boundary.before;
-    const unknown=judgeHintedMove(boundary.before,farther,boundary.puzzle,{beforeStateKey:beforeKey,timeBudgetMs:5000});
-    check(unknown==="unknown",`Free beyond-8→beyond-8 move was ${unknown}`);
-    check(judgeHintedMove(boundary.before,boundary.after,LEVELS[0],{beforeStateKey:beforeKey,timeBudgetMs:5000})==="unknown","Level behaviour changed for the 9→8 input");
-    check(judgeHintedMove(boundary.before,farther,LEVELS[0],{beforeStateKey:beforeKey,timeBudgetMs:5000})==="unknown","Level behaviour changed for the beyond-8 input");
+  const task=mixTaskResults.get("hard");
+  mergeChecks(task.boundaryChecks);
+  if(task.boundary.found){
     console.log("  Free 9→8 right; beyond-8 unknown; matching level inputs remain unknown");
   }
-}
-
-function greedy(level) {
-  let state = [...level.start];
-  let previous = null;
-  for (let step = 1; step <= 20; step += 1) {
-    let best = null;
-    for (const move of MOVES) {
-      if (previous && move === inverse(previous)) continue;
-      const next = applyMove(state, move);
-      const score = matchingFacelets(next, level.target);
-      if (!best || score > best.score) best = { move, next, score };
-    }
-    state = best.next;
-    previous = best.move;
-    if (isSolved(state, level.target)) return step;
-  }
-  return null;
-}
-
-function mulberry32(seed) {
-  return () => {
-    seed |= 0;
-    seed = seed + 0x6D2B79F5 | 0;
-    let value = Math.imul(seed ^ seed >>> 15, 1 | seed);
-    value = value + Math.imul(value ^ value >>> 7, 61 | value) ^ value;
-    return ((value ^ value >>> 14) >>> 0) / 4294967296;
-  };
-}
-
-function randomWithUndo(level, seed) {
-  const random = mulberry32(seed);
-  let solved = 0;
-  let starTotal = 0;
-  for (let run = 0; run < 1000; run += 1) {
-    const game = createGame(level);
-    while (game.movesUsed < 60 && !game.isSolved()) {
-      const before = matchingFacelets(game.state, level.target);
-      const move = MOVES[Math.floor(random() * MOVES.length)];
-      game.turn(move);
-      if (matchingFacelets(game.state, level.target) <= before && game.movesUsed < 60) game.undo();
-    }
-    if (game.isSolved()) {
-      solved += 1;
-      starTotal += starsFor(game.movesUsed, level.par);
-    }
-  }
-  return { rate: solved / 10, meanStars: solved ? starTotal / solved : 0 };
 }
 
 console.log("\nSIMPLE BOTS (18 moves; matching is best of 24 target orientations)");
 console.log("  Random bot: 1,000 seeded runs, undo enabled, 60-turn limit");
 console.log("  ID  Greedy       Random solve  Mean stars");
-const botResults = LEVELS.map((level) => {
-  const greedyMoves = greedy(level);
-  const random = randomWithUndo(level, 0x51F01D + level.id * 997);
-  console.log(`  L${level.id}  ${(greedyMoves ? `${greedyMoves} turns` : "not solved").padEnd(12)}  ${random.rate.toFixed(1).padStart(10)}%  ${random.meanStars.toFixed(2).padStart(10)}`);
-  return { level, greedyMoves, ...random };
+const botResults = LEVELS.map((level,index) => {
+  const result={level,...levelTaskResults[index].bot};
+  mergeChecks(levelTaskResults[index].botChecks);
+  console.log(`  L${level.id}  ${(result.greedyMoves ? `${result.greedyMoves} turns` : "not solved").padEnd(12)}  ${result.rate.toFixed(1).padStart(10)}%  ${result.meanStars.toFixed(2).padStart(10)}`);
+  return result;
 });
 
 const solveLevels = LEVELS.filter((level) => level.kind === "solve");
@@ -591,10 +411,243 @@ console.log(`  ${assets.length} service-worker assets exist`);
 console.log(`  ${referencedAssets.size} referenced local assets are precached exactly; bare sw.js registration checked`);
 
 console.log("");
+console.log(`${checkCount} checks run`);
 if (failures.length) {
   console.log("CHECKS FAILED");
   failures.forEach((failure) => console.log(`  - ${failure}`));
   process.exitCode = 1;
 } else {
   console.log("ALL CHECKS PASSED");
+}
+}
+
+const workerDistanceSamples=new Map();
+function workerStateAtDistance(level,distance){
+  const cacheKey=`${level.id}:${distance}`;
+  if(workerDistanceSamples.has(cacheKey))return workerDistanceSamples.get(cacheKey);
+  const random=workerMulberry32(0xD157A9+level.id*701+distance*37);
+  for(let attempt=0;attempt<200;attempt+=1){
+    const moves=[];
+    while(moves.length<distance){const move=MOVES[Math.floor(random()*MOVES.length)],previous=moves.at(-1);if(previous&&(move===inverse(previous)||move===previous))continue;moves.push(move)}
+    const state=applyMoves(level.target,moves);
+    if(optimalDistance(state,level.target,8)===distance){const sample={state,moves};workerDistanceSamples.set(cacheKey,sample);return sample}
+  }
+  throw new Error(`Could not find L${level.id} state at distance ${distance}`);
+}
+
+const WORKER_FREE_AXIS={U:"y",D:"y",E:"y",R:"x",L:"x",M:"x",F:"z",B:"z",S:"z"};
+const workerFreeRuleKept=(scramble)=>scramble.every((move,index)=>index===0||WORKER_FREE_AXIS[move[0]]!==WORKER_FREE_AXIS[scramble[index-1][0]]);
+
+function workerGreedy(level){
+  let state=[...level.start],previous=null;
+  for(let step=1;step<=20;step+=1){let best=null;for(const move of MOVES){if(previous&&move===inverse(previous))continue;const next=applyMove(state,move),score=matchingFacelets(next,level.target);if(!best||score>best.score)best={move,next,score}}state=best.next;previous=best.move;if(isSolved(state,level.target))return step}
+  return null;
+}
+
+function workerMulberry32(seed){
+  return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let value=Math.imul(seed^seed>>>15,1|seed);value=value+Math.imul(value^value>>>7,61|value)^value;return((value^value>>>14)>>>0)/4294967296};
+}
+
+function workerRandomWithUndo(level,seed){
+  const random=workerMulberry32(seed);let solved=0,starTotal=0;
+  for(let run=0;run<1000;run+=1){const game=createGame(level);while(game.movesUsed<60&&!game.isSolved()){const before=matchingFacelets(game.state,level.target),move=MOVES[Math.floor(random()*MOVES.length)];game.turn(move);if(matchingFacelets(game.state,level.target)<=before&&game.movesUsed<60)game.undo()}if(game.isSolved()){solved+=1;starTotal+=starsFor(game.movesUsed,level.par)}}
+  return {rate:solved/10,meanStars:solved?starTotal/solved:0};
+}
+
+function mergeChecks(result){
+  if(!result)throw new Error("A checker task returned no check result");
+  checkCount+=result.count;
+  failures.push(...result.failures);
+}
+
+function checked(run){
+  failures=[];
+  checkCount=0;
+  const value=run();
+  return {value,checks:{count:checkCount,failures}};
+}
+
+function runLevelTask(id){
+  const level=LEVELS.find((candidate)=>candidate.id===id),index=LEVELS.indexOf(level),old=OLD_SPECS[index];
+  if(prepareHintTarget(level.target,{timeBudgetMs:5000}).timedOut)throw new Error(`L${level.id} worker warmup timed out`);
+  const oldStart=old?.kind==="solve"?applyMoves(SOLVED,old.scramble):[...SOLVED];
+  const oldTarget=old?.kind==="solve"?[...SOLVED]:old?applyMoves(SOLVED,old.scramble):[...SOLVED];
+  const oldPar=old?distanceWithMoves(oldStart,oldTarget,FACE_MOVES,7):null;
+  const coreRun=checked(()=>{
+    const reference=solutionFor(level);
+    check(isSolved(applyMoves(level.start,reference),level.target),`L${level.id} reference does not reach target`);
+    const distance=optimalDistance(level.start,level.target,7);
+    const solutions=distance===null?[]:optimalSolutions(level.start,level.target,distance);
+    check(distance===level.par,`L${level.id} par ${level.par}, optimal ${distance}`);
+    return {old,oldPar,reference,distance,solutions};
+  });
+  const variantRun=checked(()=>{
+    let count=0;
+    for(let k=0;k<ROTATIONS.length;k+=1){
+      const variant=variantOf(level,k),reference=solutionFor(variant),distance=optimalDistance(variant.start,variant.target,7);
+      check(distance===variant.par,`L${variant.id} V${k} par ${variant.par}, optimal ${distance}`);
+      check(isSolved(applyMoves(variant.start,reference),variant.target),`L${variant.id} V${k} reference does not reach target`);
+      const game=createGame(variant),wrong=MOVES.find((move)=>move!==reference[0]&&inverse(move)!==reference[0]);
+      game.turn(wrong);game.undo();reference.forEach((move)=>game.turn(move));
+      check(game.isSolved(),`L${variant.id} V${k} wrong+undo+solution did not solve`);
+      check(game.movesUsed===variant.par+2,`L${variant.id} V${k} undo count was ${game.movesUsed}`);
+      check(starsFor(game.movesUsed,variant.par)===2,`L${variant.id} V${k} wrong+undo run was not 2 stars`);
+      count+=1;
+    }
+    return {count};
+  });
+  const hintRun=checked(()=>{
+    let exact=0,fallback=0,totalMs=0,maxMs=0;
+    const random=workerMulberry32(0x71A2E0+level.id*4099),walks=[];
+    for(let sample=0;sample<20;sample+=1){
+      const length=sample%9,history=[];let state=[...level.start];
+      for(let step=0;step<length;step+=1){const move=MOVES[Math.floor(random()*MOVES.length)];history.push(move);state=applyMove(state,move)}
+      walks.push({length,history,state});
+    }
+    for(const distance of [5,6]){const sample=workerStateAtDistance(level,distance);walks.push({length:distance,history:[],state:sample.state,requiredDistance:distance})}
+    if(level.id===10){
+      const optimalFirstMoves=[...new Set(coreRun.value.solutions.map((solution)=>solution[0]))];
+      for(const move of optimalFirstMoves)walks.push({length:1,history:[move],state:applyMove(level.start,move),l10After:move});
+    }
+    for(let k=0;k<ROTATIONS.length;k+=1){
+      const variant=variantOf(level,k),rotation=ROTATIONS[k];
+      for(const walk of walks){
+        const state=rotateState(walk.state,rotation),history=walk.history.map((move)=>rotateMove(move,rotation));
+        const began=performance.now(),hint=hintFor(state,variant,{history}),elapsed=performance.now()-began;
+        totalMs+=elapsed;maxMs=Math.max(maxMs,elapsed);if(hint.exact)exact+=1;else fallback+=1;
+        check(isSolved(applyMoves(state,hint.path),variant.target),`L${level.id} V${k} walk ${walk.length} hint misses target`);
+        if(hint.exact){
+          check(hint.distance===hint.path.length,`L${level.id} V${k} exact distance mismatch`);
+          if(walk.length<=6){const optimal=optimalDistance(state,variant.target,8);check(hint.path.length===optimal,`L${level.id} V${k} walk ${walk.length} hint ${hint.path.length}, optimal ${optimal}`)}
+        }
+        if(walk.requiredDistance)check(hint.exact&&hint.distance===walk.requiredDistance,`L${level.id} V${k} required distance-${walk.requiredDistance} hint was ${hint.exact?hint.distance:"fallback"}`);
+        if(walk.l10After)check(hint.exact&&hint.distance===level.par-1,`L10 V${k} after ${walk.l10After} was not exact distance ${level.par-1}`);
+        if(hint.path.length){check(MOVES.includes(hint.move),`L${level.id} V${k} invalid first hint move`);check(hint.layer===hint.move[0],`L${level.id} V${k} hint layer mismatch`)}
+      }
+    }
+    return {checked:ROTATIONS.length*walks.length,exact,fallback,totalMs,maxMs};
+  });
+  const judgementRun=checked(()=>{
+    let right=0,wrong=0;
+    for(const beforeDistance of [5,6]){
+      const before=workerStateAtDistance(level,beforeDistance).state,beforeStateKey=stateKey(before);
+      for(const move of MOVES){
+        const after=applyMove(before,move),afterDistance=optimalDistance(after,level.target,8),expected=afterDistance!==null&&afterDistance<beforeDistance?"right":"wrong";
+        const actual=judgeHintedMove(before,after,level,{beforeDistance,beforeStateKey,timeBudgetMs:5000});
+        check(actual===expected,`L${level.id} d${beforeDistance} ${move} judgement ${actual}, expected ${expected} (${beforeDistance}→${afterDistance})`);
+        if(expected==="right")right+=1;else wrong+=1;
+      }
+      const lowering=MOVES.find((move)=>optimalDistance(applyMove(before,move),level.target,8)<beforeDistance);
+      const tiny=judgeHintedMove(before,applyMove(before,lowering),level,{beforeDistance,beforeStateKey,timeBudgetMs:1});
+      check(tiny==="unknown",`L${level.id} distance-${beforeDistance} tiny-budget judgement was ${tiny}`);
+      const staleBefore=applyMove(before,MOVES.find((move)=>move!==lowering));
+      const staleAfter=applyMove(staleBefore,MOVES.find((move)=>optimalDistance(applyMove(staleBefore,move),level.target,8)>=optimalDistance(staleBefore,level.target,8))||MOVES[0]);
+      const stale=judgeHintedMove(staleBefore,staleAfter,level,{beforeDistance,beforeStateKey,timeBudgetMs:5000});
+      check(stale==="unknown",`L${level.id} distance-${beforeDistance} stale beforeDistance returned ${stale}`);
+    }
+    const distanceFour=workerStateAtDistance(level,4).state,worsening=MOVES.find((move)=>optimalDistance(applyMove(distanceFour,move),level.target,8)===5);
+    check(Boolean(worsening),`L${level.id} distance-4 sample has no worsening move to distance 5`);
+    if(worsening){const inflated=judgeHintedMove(distanceFour,applyMove(distanceFour,worsening),level,{beforeDistance:6,beforeStateKey:stateKey(distanceFour),timeBudgetMs:5000});check(inflated==="wrong",`L${level.id} inflated beforeDistance judged worsening move ${inflated}, expected wrong`)}
+    return {right,wrong};
+  });
+  const bot={greedyMoves:workerGreedy(level),...workerRandomWithUndo(level,0x51F01D+level.id*997)};
+  return {core:coreRun.value,coreChecks:coreRun.checks,variant:variantRun.value,variantChecks:variantRun.checks,hints:hintRun.value,hintChecks:hintRun.checks,judgement:judgementRun.value,judgementChecks:judgementRun.checks,bot,botChecks:{count:0,failures:[]}};
+}
+
+function runEasySequencesTask(){
+  return checked(()=>{
+    let count=0;
+    for(const first of MOVES)for(const second of MOVES)for(const third of MOVES){const scramble=[first,second,third];if(!workerFreeRuleKept(scramble))continue;count+=1;check(optimalDistance(applyMoves(SOLVED,scramble),SOLVED,8)===3,`Easy sequence ${sequenceLabel(scramble)} is not distance 3`)}
+    check(count===2592,`Expected 2,592 easy sequences, found ${count}`);
+    return count;
+  });
+}
+
+function runMixTask(key){
+  const mix=FREE_MIXES.find((candidate)=>candidate.key===key),mixIndex=FREE_MIXES.indexOf(mix),generated=[];
+  const generationRun=checked(()=>{
+    const count=mix.key==="full"?1000:200,random=workerMulberry32(0xF2EE00+mixIndex*7919);
+    for(let sample=0;sample<count;sample+=1){
+      const puzzle=createFreePuzzle(mix.key,random);generated.push(puzzle);
+      check(Object.isFrozen(puzzle)&&Object.isFrozen(puzzle.scramble)&&Object.isFrozen(puzzle.start),`${mix.key} puzzle is not frozen`);
+      check(puzzle.id===`free-${mix.key}`&&puzzle.mode==="free"&&puzzle.mix===mix.key,`${mix.key} puzzle metadata is wrong`);
+      check(puzzle.scramble.length===mix.turns,`${mix.key} scramble has ${puzzle.scramble.length} turns`);
+      check(workerFreeRuleKept(puzzle.scramble),`${mix.key} scramble breaks the axis rule: ${sequenceLabel(puzzle.scramble)}`);
+      check(!isSolved(puzzle.start,puzzle.target),`${mix.key} puzzle is solved`);
+      check(isSameState(puzzle.start,applyMoves(SOLVED,puzzle.scramble)),`${mix.key} start does not match its scramble`);
+      if(mix.key!=="full")check(optimalDistance(puzzle.start,puzzle.target,8)===mix.turns,`${mix.key} puzzle is not distance ${mix.turns}`);else if(sample<100)check(optimalDistance(puzzle.start,puzzle.target,8)===null,"Full puzzle is at distance 8 or less");
+    }
+    if(mix.key==="full")check(new Set(generated.map(({scramble})=>scramble.join(" "))).size===1000,"Full mix generation did not produce 1,000 different puzzles");
+    return {count};
+  });
+  let hints={checked:0,exact:0,fallback:0},hintChecks={count:0,failures:[]},zero={count:0},zeroChecks={count:0,failures:[]},following={maxTurns:0},followingChecks={count:0,failures:[]};
+  if(mix.hints){
+    if(prepareHintTarget(generated[0].target,{timeBudgetMs:5000}).timedOut)throw new Error(`${mix.key} worker warmup timed out`);
+    const hintIndex=FREE_MIXES.filter(({hints})=>hints).findIndex((candidate)=>candidate.key===key);
+    const hintRun=checked(()=>{
+      const random=workerMulberry32(0xF4EE11+hintIndex*1237);let checkedCount=0,exact=0,fallback=0;
+      for(let sample=0;sample<60;sample+=1){const puzzle=generated[sample];for(const extra of [0,1,3,6,12]){const history=[];let state=[...puzzle.start];for(let step=0;step<extra;step+=1){const move=MOVES[Math.floor(random()*MOVES.length)];history.push(move);state=applyMove(state,move)}const hint=hintFor(state,puzzle,{history,timeBudgetMs:5000});checkedCount+=1;check(isSolved(applyMoves(state,hint.path),puzzle.target),`${mix.key} sample ${sample} +${extra} hint misses the goal`);if(hint.exact){exact+=1;check(hint.path.length===optimalDistance(state,puzzle.target,8),`${mix.key} sample ${sample} +${extra} exact hint is not shortest`)}else fallback+=1}}
+      const puzzle=generated[60],history=[];let state=[...puzzle.start];for(let step=0;step<80&&optimalDistance(state,puzzle.target,8)!==null;step+=1){const move=MOVES[Math.floor(random()*MOVES.length)];history.push(move);state=applyMove(state,move)}
+      check(history.length>0&&optimalDistance(state,puzzle.target,8)===null,`${mix.key} did not reach distance > 8 for the fallback check`);const distantFallback=hintFor(state,puzzle,{history,timeBudgetMs:5000});check(distantFallback.exact===false,`${mix.key} distance > 8 hint did not use fallback`);check(isSolved(applyMoves(state,distantFallback.path),puzzle.target),`${mix.key} distance > 8 fallback misses the goal`);
+      return {checked:checkedCount,exact,fallback};
+    });hints=hintRun.value;hintChecks=hintRun.checks;
+    const zeroRun=checked(()=>{
+      const random=workerMulberry32(0x0B0D60+hintIndex*2017);let count=0;
+      for(let sample=0;sample<10;sample+=1){const puzzle=generated[120+sample],history=[];let state=[...puzzle.start];for(let turn=0;turn<3;turn+=1){const hint=hintFor(state,puzzle,{history,timeBudgetMs:0});check(hint.exact===false,`${mix.key} zero-budget sample ${sample} turn ${turn} was exact`);check(isSolved(applyMoves(state,hint.path),puzzle.target),`${mix.key} zero-budget sample ${sample} turn ${turn} misses the goal`);count+=1;if(turn===2)break;const choices=MOVES.filter((move)=>optimalDistance(applyMove(state,move),puzzle.target,8)!==null);check(choices.length>0,`${mix.key} zero-budget sample ${sample} has no within-8 turn`);const move=choices[Math.floor(random()*choices.length)];history.push(move);state=applyMove(state,move)}}
+      return {count};
+    });zero=zeroRun.value;zeroChecks=zeroRun.checks;
+    const followingRun=checked(()=>{
+      const random=workerMulberry32(0xF01100+hintIndex*3571);let maxTurns=0;
+      for(let sample=0;sample<30;sample+=1){const puzzle=generated[90+sample],history=[];let state=[...puzzle.start];for(let wrong=0;wrong<3;wrong+=1){const move=MOVES[Math.floor(random()*MOVES.length)];history.push(move);state=applyMove(state,move)}let followed=0;while(!isSolved(state,puzzle.target)&&followed<40){const hint=hintFor(state,puzzle,{history,timeBudgetMs:5000});check(Boolean(hint.move),`${mix.key} sample ${sample} returned no move before solved`);if(!hint.move)break;history.push(hint.move);state=applyMove(state,hint.move);followed+=1}check(isSolved(state,puzzle.target),`${mix.key} sample ${sample} did not solve by following hints`);maxTurns=Math.max(maxTurns,followed)}
+      return {maxTurns};
+    });following=followingRun.value;followingChecks=followingRun.checks;
+  }
+  let boundary={found:false},boundaryChecks={count:0,failures:[]};
+  if(key==="hard"){
+    const boundaryRun=checked(()=>{
+      let sample=null;for(const puzzle of generated){const after=puzzle.start;for(const move of MOVES){const before=applyMove(after,inverse(move));if(optimalDistance(before,puzzle.target,8)===null){sample={puzzle,before,after,move};break}}if(sample)break}
+      check(Boolean(sample),"Could not find a free 9→8 boundary sample");
+      if(sample){const beforeKey=stateKey(sample.before),right=judgeHintedMove(sample.before,sample.after,sample.puzzle,{beforeStateKey:beforeKey,timeBudgetMs:5000});check(right==="right",`Free 9→8 move was ${right}`);const fartherMove=MOVES.find((move)=>optimalDistance(applyMove(sample.before,move),sample.puzzle.target,8)===null);check(Boolean(fartherMove),"9-distance sample has no beyond-8 neighbour");const farther=fartherMove?applyMove(sample.before,fartherMove):sample.before;const unknown=judgeHintedMove(sample.before,farther,sample.puzzle,{beforeStateKey:beforeKey,timeBudgetMs:5000});check(unknown==="unknown",`Free beyond-8→beyond-8 move was ${unknown}`);check(judgeHintedMove(sample.before,sample.after,LEVELS[0],{beforeStateKey:beforeKey,timeBudgetMs:5000})==="unknown","Level behaviour changed for the 9→8 input");check(judgeHintedMove(sample.before,farther,LEVELS[0],{beforeStateKey:beforeKey,timeBudgetMs:5000})==="unknown","Level behaviour changed for the beyond-8 input")}
+      return {found:Boolean(sample)};
+    });boundary=boundaryRun.value;boundaryChecks=boundaryRun.checks;
+  }
+  return {generation:generationRun.value,generationChecks:generationRun.checks,hints,hintChecks,zero,zeroChecks,following,followingChecks,boundary,boundaryChecks};
+}
+
+function executeTask(task){
+  if(task.type==="level")return runLevelTask(task.id);
+  if(task.type==="mix")return runMixTask(task.key);
+  if(task.type==="easy-sequences"){const run=runEasySequencesTask();return {count:run.value,checks:run.checks}}
+  throw new Error(`Unknown checker task ${task.type}`);
+}
+
+function taskKey(task){return task.type==="level"?`level:${task.id}`:task.type==="mix"?`mix:${task.key}`:task.type}
+
+function runTaskPool(tasks){
+  const override=process.env.TEKAZU_CHECK_WORKERS;
+  const workerCount=override===undefined?Math.max(1,Math.min(4,availableParallelism()-1)):Number(override);
+  if(!Number.isInteger(workerCount)||workerCount<1)throw new Error("TEKAZU_CHECK_WORKERS must be a positive integer");
+  const queue=[...tasks].sort((a,b)=>b.weight-a.weight),count=Math.min(workerCount,queue.length);
+  return new Promise((resolve,reject)=>{
+    const results=new Map(),workers=[],active=new Map();let stopping=false,exited=0,settled=false;
+    const fail=(error)=>{if(settled)return;settled=true;for(const worker of workers)worker.terminate();reject(error instanceof Error?error:new Error(String(error)))};
+    const dispatch=(worker)=>{const task=queue.shift();if(!task){if(active.size===0&&!stopping){stopping=true;for(const item of workers)item.postMessage({stop:true})}return}active.set(worker,task);worker.postMessage({task})};
+    for(let index=0;index<count;index+=1){
+      const worker=new Worker(new URL(import.meta.url),{workerData:{checkerWorker:true}});workers.push(worker);
+      worker.on("message",(message)=>{if(settled)return;const task=active.get(worker);if(!task)return fail(new Error("Worker returned a result without a task"));if(message.error)return fail(new Error(`Checker worker failed in ${taskKey(task)}: ${message.error}`));if(message.result==null)return fail(new Error(`Checker task ${taskKey(task)} returned no result`));results.set(taskKey(task),message.result);active.delete(worker);dispatch(worker)});
+      worker.on("error",fail);
+      worker.on("exit",(code)=>{exited+=1;if(settled)return;if(code!==0)return fail(new Error(`Checker worker exited with code ${code}`));if(!stopping)return fail(new Error("Checker worker exited before all tasks completed"));if(exited===workers.length){if(results.size!==tasks.length)return fail(new Error(`Checker lost tasks: received ${results.size} of ${tasks.length} results`));settled=true;resolve(results)}});
+      dispatch(worker);
+    }
+  });
+}
+
+if(isMainThread){
+  await main();
+}else{
+  if(!workerData?.checkerWorker)throw new Error("Invalid checker worker startup");
+  parentPort.on("message",({task,stop})=>{
+    if(stop){parentPort.close();return}
+    try{parentPort.postMessage({result:executeTask(task)})}catch(error){parentPort.postMessage({error:error?.stack||String(error)})}
+  });
 }
