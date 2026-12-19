@@ -11,6 +11,7 @@ This is an original game and is not affiliated with any cube brand.
 - Swipe a row on the cube to turn it, including a middle slice.
 - Drag outside the cube to change the view.
 - Use the optional move pad for precise U/R/F/D/L/B/M/E/S turns.
+- Choose Free mode to pick a 3-, 5-, 8-, or full 40-turn mix and solve without levels or stars.
 - The first hint outlines a layer; the second adds a direction arrow; the third can play a complete route after confirmation.
 - Solve at par without hints for 3★. Hints cap the attempt at 2★ and answer playback caps it at 1★.
 
@@ -42,6 +43,11 @@ GitHub Pages serves the contents of this directory as the site root. Configure P
 For every release, update the version together in all literal `?v=` asset URLs, module and worker imports, the `tekazu-v…` service-worker cache name, the exported `VERSION`, and the version label in the Levels screen. After deployment, verify the live version label because Pages may retain older assets briefly.
 
 ## Change Log
+
+### v0.2.0 — 2026-12-19
+
+- Free mode with four mix sizes, a visibility-aware timer, separate time and turn bests, and same/new cube controls
+- Free-mode hints for 3-, 5-, and 8-turn mixes, with a hint-free full mix
 
 ### v0.1.0 — 2026-12-19
 

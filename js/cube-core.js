@@ -179,7 +179,7 @@ export function answerVisible(best) {
   return best >= 3;
 }
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.2.0";
 
 const levelSpecs = [
   { id: 1, kind: "solve", scramble: ["U"] },
@@ -199,6 +199,59 @@ export const LEVELS = Object.freeze(levelSpecs.map((spec) => {
   const target = spec.kind === "solve" ? [...SOLVED] : applyMoves(SOLVED, spec.scramble);
   return Object.freeze({ ...spec, par: spec.scramble.length, start: Object.freeze(start), target: Object.freeze(target) });
 }));
+
+export const FREE_MIXES = Object.freeze([
+  { key: "easy", turns: 3, hints: true },
+  { key: "normal", turns: 5, hints: true },
+  { key: "hard", turns: 8, hints: true },
+  { key: "full", turns: 40, hints: false },
+].map((mix) => Object.freeze(mix)));
+
+const FREE_AXIS = Object.freeze({ U:"y", D:"y", E:"y", R:"x", L:"x", M:"x", F:"z", B:"z", S:"z" });
+export const FREE_FALLBACKS = Object.freeze({
+  normal: Object.freeze(["F", "E", "R'", "F'", "M'"]),
+  hard: Object.freeze(["E", "F'", "U", "R", "D", "B", "R'", "E"]),
+  full: Object.freeze(["S'", "R", "U", "S", "D", "F", "M'", "S'", "U'", "R'", "E'", "S'", "R'", "U", "R", "S'", "M'", "F'", "E'", "F", "U", "L'", "D'", "R", "S", "U'", "R", "F", "M'", "E", "M'", "F'", "D'", "M'", "E", "F", "U'", "F'", "E", "L"]),
+});
+
+function freeScramble(turns, random) {
+  const scramble = [];
+  while (scramble.length < turns) {
+    const previousAxis = FREE_AXIS[scramble.at(-1)?.[0]];
+    const choices = previousAxis ? MOVES.filter((move) => FREE_AXIS[move[0]] !== previousAxis) : MOVES;
+    scramble.push(choices[Math.min(choices.length - 1, Math.floor(random() * choices.length))]);
+  }
+  return scramble;
+}
+
+export function createFreePuzzle(key, random = Math.random) {
+  const mix = FREE_MIXES.find((item) => item.key === key);
+  if (!mix) throw new Error(`Unknown free mix: ${key}`);
+  if (typeof random !== "function") throw new Error("random must be a function");
+
+  let scramble = null;
+  for (let attempt = 0; attempt < 160; attempt += 1) {
+    const candidate = freeScramble(mix.turns, random);
+    const start = applyMoves(SOLVED, candidate);
+    if (mix.turns === 3 || (mix.turns < 40 && optimalDistance(start, SOLVED, 8) === mix.turns) || (mix.turns === 40 && optimalDistance(start, SOLVED, 8) === null)) {
+      scramble = candidate;
+      break;
+    }
+  }
+  if (!scramble) scramble = [...FREE_FALLBACKS[key]];
+  const start = Object.freeze(applyMoves(SOLVED, scramble));
+  return Object.freeze({
+    id: `free-${key}`,
+    mode: "free",
+    mix: key,
+    hints: mix.hints,
+    kind: "solve",
+    scramble: Object.freeze([...scramble]),
+    par: null,
+    start,
+    target: SOLVED,
+  });
+}
 
 export function variantOf(level, k) {
   if (!Number.isInteger(k) || k < 0 || k >= ROTATIONS.length) throw new Error("Variant index must be from 0 to 23");
@@ -503,7 +556,12 @@ export function judgeHintedMove(before, after, level, options = {}) {
   const deadline = performance.now() + budget;
   if (options.beforeStateKey !== undefined && options.beforeStateKey !== stateKey(before)) return "unknown";
   const beforeResult = shortestPathWithinEight(before, level.target, deadline);
-  if (beforeResult.timedOut || beforeResult.path === null) return "unknown";
+  if (beforeResult.timedOut) return "unknown";
+  if (beforeResult.path === null) {
+    if (level.mode !== "free") return "unknown";
+    const afterResult = shortestPathWithinEight(after, level.target, deadline);
+    return !afterResult.timedOut && afterResult.path !== null ? "right" : "unknown";
+  }
   const beforeDistance = beforeResult.path.length;
   if (beforeDistance <= 0 || beforeDistance > 8) return "unknown";
   const afterResult = shortestPathWithinEight(after, level.target, deadline);

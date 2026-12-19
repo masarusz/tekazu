@@ -1,7 +1,7 @@
 {
   "name": "Tekazu 手数",
   "short_name": "Tekazu",
-  "description": "A short-move 3×3 cube puzzle game with ten playful levels.",
+  "description": "A playful 3×3 cube puzzle game with levels and a free-play mode.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
