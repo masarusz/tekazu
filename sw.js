@@ -1,13 +1,15 @@
 // Offline app shell: each release installs one complete, immutable cache.
 const PREFIX = 'tekazu-';
-const CACHE = 'tekazu-v0.2.2';
+const CACHE = 'tekazu-v0.3.0';
+const RELEASE_LABEL = 'Tekazu v0.3.0';
 const ASSETS = [
   './',
   './index.html',
-  './js/cube-core.js?v=0.2.2',
-  './js/hint-worker.js?v=0.2.2',
-  './vendor/three.module.min.js?v=0.2.2',
-  './manifest.webmanifest?v=0.2.2',
+  './js/cube-core.js?v=0.3.0',
+  './js/hint-worker.js?v=0.3.0',
+  './js/progress.js?v=0.3.0',
+  './vendor/three.module.min.js?v=0.3.0',
+  './manifest.webmanifest?v=0.3.0',
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -17,7 +19,19 @@ const ASSET_URLS = new Set(ASSETS.map((asset) => new URL(asset, self.location).h
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(ASSETS.map((url) => new Request(url, { cache: "reload" })))).then(() => self.skipWaiting())
+    (async () => {
+      const indexRequest = new Request('./index.html', { cache: 'reload' });
+      const indexResponse = await fetch(indexRequest);
+      if (!indexResponse.ok || !(await indexResponse.clone().text()).includes(RELEASE_LABEL)) {
+        throw new Error(`Refusing to cache an index without ${RELEASE_LABEL}`);
+      }
+      const cache = await caches.open(CACHE);
+      await cache.put('./', indexResponse.clone());
+      await cache.put('./index.html', indexResponse);
+      const otherAssets = ASSETS.filter((url) => url !== './' && url !== './index.html');
+      await cache.addAll(otherAssets.map((url) => new Request(url, { cache: 'reload' })));
+      await self.skipWaiting();
+    })()
   );
 });
 

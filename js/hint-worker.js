@@ -1,4 +1,4 @@
-import { hintFor, judgeHintedMove } from "./cube-core.js?v=0.2.2";
+import { hintFor, judgeHintedMove } from "./cube-core.js?v=0.3.0";
 
 self.addEventListener("message", (event) => {
   const { id, session, stateKey, type = "hint", state, before, after, beforeDistance, beforeStateKey, level, history, timeBudgetMs } = event.data;

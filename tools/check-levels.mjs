@@ -4,8 +4,10 @@ import { isMainThread, parentPort, workerData, Worker } from "node:worker_thread
 import {
   FREE_FALLBACKS, FREE_MIXES, LEVELS, MOVES, ROTATIONS, SOLVED, VERSION, answerVisible, applyMove, applyMoves, continueAfterLast, createFreePuzzle, createGame,
   hintFor, inverse, isSameState, isSolved, judgeHintedMove, matchingFacelets, optimalDistance,
-  nextLevelId, optimalSolutions, prepareHintTarget, rotateMove, rotateState, solutionFor, starReason, starsFor, totalStars, variantOf,
+  levelNumber, nextAfterLevel, nextLevelId, optimalSolutions, prepareHintTarget, rotateMove, rotateState, solutionFor, starReason, starsFor, totalStars, variantOf,
 } from "../js/cube-core.js";
+import { OLD_PROGRESS_KEY, PROGRESS_KEY, createProgressStore, isProgressStorageEvent, safeLocalStorage } from "../js/progress.js";
+import { solveAll } from "./solve-all.mjs";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,15 +19,18 @@ const label = (move) => move.replace("'", "′");
 const sequenceLabel = (moves) => moves.map(label).join(" ");
 const stateKey = (state) => state.join("");
 const FACE_MOVES = MOVES.filter((move) => "URFDLB".includes(move[0]));
+const answersUseOnlyClue=(clue,answers)=>Boolean(clue?.length)&&answers.length>0&&answers.every((answer)=>answer.every((move)=>clue.includes(move[0])));
 const OLD_SPECS = [
   { id: 1, kind: "solve", scramble: ["U"] },
   { id: 2, kind: "solve", scramble: ["R'"] },
   { id: 3, kind: "solve", scramble: ["U", "R"] },
-  { id: 4, kind: "solve", scramble: ["F'", "D"] },
-  { id: 5, kind: "solve", scramble: ["U", "R'", "F"] },
-  { id: 6, kind: "solve", scramble: ["D'", "L", "B'"] },
-  { id: 7, kind: "pattern", scramble: ["U", "D'"] },
-  { id: 8, kind: "solve", scramble: ["U", "R'", "F", "D'", "L"] },
+  { id: 4, kind: "pattern", scramble: ["M", "M"] },
+  { id: 5, kind: "solve", scramble: ["M", "U"] },
+  { id: 6, kind: "solve", scramble: ["U", "R'", "F"] },
+  { id: 7, kind: "solve", scramble: ["M", "E", "R"] },
+  { id: 8, kind: "pattern", scramble: ["M", "M", "E", "E"] },
+  { id: 9, kind: "solve", scramble: ["M", "U", "S'", "R", "E"] },
+  { id: 10, kind: "pattern", scramble: ["M", "M", "E", "E", "S", "S"] },
 ];
 
 function distanceWithMoves(start, target, moves, maxDepth = 7) {
@@ -56,10 +61,17 @@ const parallelResultsPromise=runTaskPool([
   ...FREE_MIXES.map((mix)=>({type:"mix",key:mix.key,weight:mix.key==="hard"?950:mix.key==="normal"?900:mix.key==="easy"?850:300})),
   {type:"easy-sequences",weight:800},
 ]);
-const LEVELS_SHA256 = "c8c9524023c94646bd33ccefe78d0dff498f80862183d8c0920f220fda132ab7";
-const puzzleData=LEVELS.map(({patternName,...level})=>level);
-check(createHash("sha256").update(JSON.stringify(puzzleData)).digest("hex")===LEVELS_SHA256,"LEVELS puzzle data changed from the pinned v0.2.0 definition");
-console.log(`LEVELS PUZZLE-DATA SHA-256 (patternName excluded)\n  ${LEVELS_SHA256} pinned from v0.2.0 and unchanged\n`);
+const fingerprint=({id,chapter,kind,start,target,par,clue,challenge,bonus})=>({id,chapter,kind,start,target,par,clue:clue||null,challenge:Boolean(challenge),bonus:Boolean(bonus)});
+const OLD_LEVELS_SHA256 = "14d3fa1b77eec434fdefd8b78dab533b8f7997180eef2a4d7d7b4db61e91a02a";
+const NEW_LEVELS_SHA256 = "eb9d402a50a98e11b2a3e90124c4e0626e9743b6887e6418030d60dcba5099e1";
+const hashLevels=(levels)=>createHash("sha256").update(JSON.stringify(levels.map(fingerprint))).digest("hex");
+const expectedOrder=[1,2,11,3,12,13,14,5,15,16,4,17,18,8,19,20,21,22,6,7,23,24,25,9,10];
+check(JSON.stringify(LEVELS.map(({id})=>id))===JSON.stringify(expectedOrder),"Level screen order changed");
+check(hashLevels(LEVELS.filter(({id})=>id<=10))===OLD_LEVELS_SHA256,"Puzzle data for permanent IDs 1–10 changed");
+check(hashLevels(LEVELS.filter(({id})=>id>=11))===NEW_LEVELS_SHA256,"Puzzle data for permanent IDs 11–25 changed");
+check(new Set(LEVELS.map(({id})=>id)).size===LEVELS.length,"Level IDs are not unique");
+for(let chapter=1;chapter<=5;chapter+=1){const levels=LEVELS.filter((level)=>level.chapter===chapter);check(levels.length===5,`Chapter ${chapter} has ${levels.length} levels`);for(let index=1;index<levels.length;index+=1)check(levels[index].par>=levels[index-1].par,`Chapter ${chapter} turns decrease at position ${index+1}`)}
+console.log(`LEVEL PUZZLE-DATA SHA-256\n  IDs 1–10: ${OLD_LEVELS_SHA256}\n  IDs 11–25: ${NEW_LEVELS_SHA256}\n`);
 console.log("MOVE SANITY");
 for (const move of MOVES) {
   check(isSameState(applyMoves(SOLVED, [move, move, move, move]), SOLVED), `${move} four-turn identity failed`);
@@ -106,6 +118,36 @@ for (let index = 0; index < LEVELS.length; index += 1) {
   console.log(`  L${level.id}  ${level.kind.padEnd(7)}  ${String(oldResults[index].oldPar ?? "—").padStart(3)}  ${String(distance).padStart(3)}  ${String(solutions.length).padStart(17)}  ${solutionText}`);
 }
 
+console.log("\nPINNED LEVEL TABLE");
+const expectedTable=new Map([
+  [1,[1,1,18]],[2,[1,1,18]],[11,[2,2,162]],[3,[2,1,324]],[12,[2,1,324]],
+  [13,[1,1,18]],[14,[2,2,162]],[5,[2,1,324]],[15,[3,2,108]],[16,[3,1,216]],
+  [4,[2,2,162]],[17,[2,2,162]],[18,[2,2,162]],[8,[4,8,13122]],[19,[4,8,13122]],
+  [20,[3,1,64]],[21,[3,2,108]],[22,[3,1,216]],[6,[3,1,5832]],[7,[3,1,5832]],
+  [23,[4,4,324]],[24,[4,1,256]],[25,[4,8,13122]],[9,[5,1,1889568]],[10,[6,120,null]],
+]);
+for(const {level,distance,solutions} of levelResults){
+  const [turns,answers,paths]=expectedTable.get(level.id)||[],choices=level.clue?level.clue.length*2:MOVES.length,actualPaths=choices**level.par/solutions.length;
+  check(distance===turns,`L${level.id} proved turns ${distance}, expected ${turns}`);
+  check(solutions.length===answers,`L${level.id} answer count ${solutions.length}, expected ${answers}`);
+  if(paths!==null)check(actualPaths===paths,`L${level.id} paths ${actualPaths}, expected ${paths}`);
+}
+const bruteLevel=LEVELS.find(({id})=>id===8),fastAnswers=solveAll(bruteLevel.start,bruteLevel.target,bruteLevel.par).map(sequenceLabel).sort(),bruteAnswers=optimalSolutions(bruteLevel.start,bruteLevel.target,bruteLevel.par).map(sequenceLabel).sort();
+check(JSON.stringify(fastAnswers)===JSON.stringify(bruteAnswers),"Meet-in-the-middle answers differ from the old brute force at four turns");
+console.log(`  ${expectedTable.size} rows proved; one four-turn brute-force comparison kept`);
+
+console.log("\nCLUE AND PATTERN ROUTES");
+const clueLevels=LEVELS.filter(({clue})=>clue);
+for(const {level,solutions} of levelResults.filter(({level})=>level.clue))check(answersUseOnlyClue(level.clue,solutions),`L${level.id} has a shortest answer outside its clue`);
+const wrongClueLevel=LEVELS.find(({id})=>id===20),wrongClueAnswers=solveAll(wrongClueLevel.start,wrongClueLevel.target,wrongClueLevel.par);
+check(!answersUseOnlyClue(wrongClueLevel.clue.slice(0,1),wrongClueAnswers),"Deliberate wrong clue was not caught");
+for(const id of [18,19,25]){
+  const base=LEVELS.find((level)=>level.id===id);
+  check(!isSolved(base.start,base.target),`L${id} starts solved`);
+  for(let k=0;k<ROTATIONS.length;k+=1){const variant=variantOf(base,k),answer=solutionFor(variant),fallback=hintFor(variant.start,variant,{history:[],timeBudgetMs:0});check(isSolved(applyMoves(variant.start,answer),variant.target),`L${id} V${k} answer misses target`);check(!fallback.exact&&isSolved(applyMoves(variant.start,fallback.path),variant.target),`L${id} V${k} fallback route misses target`)}
+}
+console.log(`  ${clueLevels.length} clue levels and 3 pattern transition levels checked in all orientations`);
+
 console.log("\nTRIVIALLY EASY FIRST-MOVE CHECK");
 console.log("  ID  Optimal first moves  Chance   Result");
 for (const { level, solutions } of levelResults) {
@@ -137,12 +179,12 @@ console.log("\nHOME PROGRESSION HELPERS");
 const allStars=(value)=>Object.fromEntries(LEVELS.map(({id})=>[id,value]));
 const helperCases=[
   ["empty",{},1,1,0],
-  ["mid-way",{1:3,2:2},3,2,5],
-  ["gap",{1:3,3:2},2,2,5],
+  ["mid-way",{1:3,2:2},11,2,5],
+  ["gap",{1:3,11:2},2,2,5],
   ["level 10 first",{10:1},1,1,1],
-  ["all played, one short",{...allStars(3),4:2},4,4,29],
-  ["only level 10 short",{...allStars(3),10:2},10,10,29],
-  ["all 3 stars",allStars(3),null,null,30],
+  ["all played, one short",{...allStars(3),4:2},4,4,LEVELS.length*3-1],
+  ["only level 10 short",{...allStars(3),10:2},10,10,LEVELS.length*3-1],
+  ["all 3 stars",allStars(3),null,null,LEVELS.length*3],
   ["bad values",{1:4,2:"3",3:-1,4:null},1,1,0],
 ];
 for(const [name,best,next,continuation,total] of helperCases){
@@ -150,7 +192,60 @@ for(const [name,best,next,continuation,total] of helperCases){
   check(continueAfterLast(best)===continuation,`${name}: continueAfterLast was ${continueAfterLast(best)}, expected ${continuation}`);
   check(totalStars(best)===total,`${name}: totalStars was ${totalStars(best)}, expected ${total}`);
 }
-console.log(`  ${helperCases.length} empty, gap, level-10-first, incomplete, complete, and invalid progress cases checked`);
+check(levelNumber(6)===19&&levelNumber(10)===LEVELS.length,"Permanent IDs are not mapped to screen numbers");
+check(nextAfterLevel(1,{2:3})===11,"Next did not skip the played level after the current one");
+check(nextAfterLevel(1,Object.fromEntries(LEVELS.slice(1).map(({id})=>[id,1])))===2,"Next did not fall back to the next screen position");
+console.log(`  ${helperCases.length} progress cases plus screen numbering and Next order checked`);
+
+console.log("\nPROGRESS STORAGE MIGRATION");
+class MemoryStorage{
+  constructor(entries={}){this.values=new Map(Object.entries(entries))}
+  getItem(key){return this.values.has(key)?this.values.get(key):null}
+  setItem(key,value){this.values.set(key,String(value))}
+}
+const oldTen=Object.fromEntries(OLD_SPECS.map(({id})=>[id,3]));
+check(totalStars({})===0,"Zero-star total is not zero");
+check(totalStars({1:3,2:2})===5,"Partial star total is wrong");
+check(totalStars(oldTen)===30&&LEVELS.length*3===75,"Returning 30/30 progress does not become 30/75");
+for(const [name,oldRaw,newRaw,expected] of [
+  ["v1 damaged","{",JSON.stringify({best:{2:2}}),2],
+  ["v2 damaged",JSON.stringify({best:{2:3}}),"{",3],
+  ["both damaged","{","[",0],
+  ["v2 lower",JSON.stringify({best:{2:3}}),JSON.stringify({best:{2:1}}),3],
+]){const storage=new MemoryStorage({[OLD_PROGRESS_KEY]:oldRaw,[PROGRESS_KEY]:newRaw}),store=createProgressStore(storage);check((store.value.best[2]||0)===expected,`${name}: merged stars ${(store.value.best[2]||0)}, expected ${expected}`)}
+{
+  const v1=JSON.stringify({best:{1:2,99:3},theme:"calm"}),storage=new MemoryStorage({[OLD_PROGRESS_KEY]:v1}),store=createProgressStore(storage);
+  check(store.value.best[99]===3,"Unknown numeric ID was discarded");check(store.value.theme==="calm","Other saved fields were discarded");check(store.shouldShowReturningNotice,"Returning-player note was not offered");store.markReturningNoticeSeen();check(storage.getItem(OLD_PROGRESS_KEY)===v1,"v1 text changed during migration");check(!createProgressStore(storage).shouldShowReturningNotice,"Returning-player note was offered again");
+}
+{
+  const storage=new MemoryStorage(),tabA=createProgressStore(storage),tabB=createProgressStore(storage);tabA.value.best[1]=2;tabA.save();tabB.value.best[11]=3;tabB.save();const merged=createProgressStore(storage).value.best;check(merged[1]===2&&merged[11]===3,"Two tabs erased one another's levels");
+}
+{
+  const initial=JSON.stringify({best:{1:1}}),storage=new MemoryStorage({[OLD_PROGRESS_KEY]:initial,[PROGRESS_KEY]:JSON.stringify({best:{2:2}})}),modern=createProgressStore(storage);storage.setItem(OLD_PROGRESS_KEY,JSON.stringify({best:{1:3,3:2}}));modern.value.best[11]=1;modern.save();const merged=createProgressStore(storage).value.best;check(merged[1]===3&&merged[2]===2&&merged[3]===2&&merged[11]===1,"A late v0.2.2 save was lost");check(storage.getItem(OLD_PROGRESS_KEY)===JSON.stringify({best:{1:3,3:2}}),"Modern save wrote to v1");
+}
+{
+  const throwing={getItem(){throw new Error("blocked")},setItem(){throw new Error("blocked")}},store=createProgressStore(throwing);store.value.best[1]=2;store.save();check(store.value.best[1]===2,"Throwing storage lost in-memory progress");
+}
+{
+  const source={get localStorage(){throw new Error("blocked getter")}},store=createProgressStore(safeLocalStorage(source));store.value.best[1]=2;store.save();check(store.value.best[1]===2,"Throwing localStorage getter prevented in-memory progress");
+}
+for(const [key,expected] of [[null,true],[OLD_PROGRESS_KEY,true],[PROGRESS_KEY,true],["other",false]])check(isProgressStorageEvent(key)===expected,`Storage event key ${String(key)} refresh decision was wrong`);
+{
+  const storage=new MemoryStorage({[OLD_PROGRESS_KEY]:"[1,2]",[PROGRESS_KEY]:JSON.stringify({best:{2:2}})}),store=createProgressStore(storage);store.save();const savedRecord=JSON.parse(storage.getItem(PROGRESS_KEY));check(!("0" in savedRecord)&&!("1" in savedRecord)&&savedRecord.best[2]===2,"Array storage slot was not treated as damaged");
+}
+console.log("  damaged slots, max merge, unknown IDs, two tabs, late v1 writes, notice, and blocked storage checked");
+
+console.log("\nCLUE TURN HISTORY");
+{
+  const clueLevel=LEVELS.find(({id})=>id===20);
+  const run=(moves)=>{const game=createGame(clueLevel);moves.forEach((move)=>game.turn(move));return game};
+  const turned=run(["F"]);check(turned.hasUnmarkedTurn,"One unmarked turn was not detected");turned.undo();check(!turned.hasUnmarkedTurn,"Undo did not remove an unmarked turn");
+  check(!run(["F","F'"]).hasUnmarkedTurn,"F F′ did not cancel");
+  check(!run(["F","F","F","F"]).hasUnmarkedTurn,"F×4 did not cancel");
+  check(!run(["D","U","D'"]).hasUnmarkedTurn,"D U D′ did not reduce to marked U");
+  check(run(["F","U","F'"]).hasUnmarkedTurn,"A real unmarked turn was reduced away across another axis");
+}
+console.log("  turn, undo, inverse, four-turn, parallel commute, and retained unmarked turn checked");
 
 console.log("\nSTAR REASONS");
 const expectedReason=(moves,par,tier)=>tier>=3?(moves>par?"answerExtra":"answer"):tier>=1?(moves>par?"hintExtra":"hint"):(moves>par?"extra":"perfect");
@@ -310,10 +405,6 @@ const botResults = LEVELS.map((level,index) => {
   return result;
 });
 
-const solveLevels = LEVELS.filter((level) => level.kind === "solve");
-for (let index = 1; index < solveLevels.length; index += 1) {
-  check(solveLevels[index].par >= solveLevels[index - 1].par, `Par decreases from L${solveLevels[index - 1].id} to L${solveLevels[index].id}`);
-}
 console.log("\nDIFFICULTY CURVE (warnings do not fail)");
 console.log(`  ${botResults.map(({level,rate})=>`L${level.id} ${rate.toFixed(1)}%`).join(" → ")}`);
 for (let index = 1; index < botResults.length; index += 1) {
@@ -354,10 +445,14 @@ for(const path of versionFiles){
 check(versionCount>0,"No versioned asset URLs found");
 const sw=readFileSync(join(WEB_ROOT,"sw.js"),"utf8"),index=readFileSync(join(WEB_ROOT,"index.html"),"utf8");
 check(sw.includes(`tekazu-v${VERSION}`),"Service-worker cache version does not match VERSION");
+check(sw.includes(`const RELEASE_LABEL = 'Tekazu v${VERSION}'`)&&sw.includes("indexResponse.clone().text()")&&sw.includes("includes(RELEASE_LABEL)"),"Service-worker install lacks the release-version index guard");
 const versionLabels=[...index.matchAll(/Tekazu v([0-9]+\.[0-9]+\.[0-9]+)/g)];
 check(versionLabels.length>=2,`Expected at least 2 UI version labels, found ${versionLabels.length}`);
 for(const [,version] of versionLabels)check(version===VERSION,`UI version label Tekazu v${version} does not match ${VERSION}`);
-check(/const STORAGE_KEY = ["']tekazu-v1["'];/.test(index),"Level storage constant is missing from index.html");
+const progressSource=readFileSync(join(WEB_ROOT,"js","progress.js"),"utf8");
+check(progressSource.includes(`OLD_PROGRESS_KEY = "${OLD_PROGRESS_KEY}"`),"Old level storage constant is missing from progress.js");
+check(progressSource.includes(`PROGRESS_KEY = "${PROGRESS_KEY}"`),"New level storage constant is missing from progress.js");
+check(!progressSource.includes(`setItem?.(OLD_PROGRESS_KEY`)&&!progressSource.includes(`setItem(OLD_PROGRESS_KEY`),"progress.js writes the v1 slot");
 check(/const FREE_STORAGE_KEY = ["']tekazu-free-v1["'];/.test(index),"Free-mode storage constant is missing from index.html");
 check(/const INTRO_STORAGE_KEY = ["']tekazu-intro-v1["'];/.test(index),"Star-intro storage constant is missing from index.html");
 check(!index.includes("⌂"),"index.html still contains the old house-like view-reset glyph");
@@ -371,6 +466,21 @@ if(textBlocks){
   check(enKeys.size===jaKeys.size,`TEXT key counts differ: EN ${enKeys.size}, JA ${jaKeys.size}`);
   for(const [,value] of textBlocks[2].matchAll(/(?:^|,)\s*[A-Za-z][A-Za-z0-9]*:\s*"([^"]*)"/g))check(!/[ \u3000]/.test(value),`Japanese UI string contains a space: ${value}`);
 }
+check(index.includes('en:["First turns","Middle layers","Patterns","Think three ahead","Longer journeys"]'),"English CHAPTER_NAMES changed or is incomplete");
+check(index.includes('ja:["最初の一手","真ん中を回そう","もようを作ろう","三手先を読もう","長い道のり"]'),"Japanese CHAPTER_NAMES changed or is incomplete");
+check(index.includes('clockwise:"時計回り"')&&index.includes('counterclockwise:"反時計回り"'),"Japanese turn directions are missing");
+check(index.includes('suggested:"おすすめ"')&&index.includes('aria-current","step"'),"Suggested level is not announced");
+check(/id="clueLine" aria-live="polite"/.test(index),"Clue line is not an aria-live polite region");
+check(index.includes('t(move.endsWith("\'")?"counterclockwise":"clockwise")'),"Move-button aria labels do not use localized directions");
+check(index.includes('#targetCard { position:absolute; left:.65rem; top:4.6rem; width:150px;'),"Tall-phone target card does not clear a two-line hint");
+check(index.includes('#app:has(#movePanel.open) #gameArea:has(> #targetCard:not([hidden])) #hint { left:7rem;')&&index.includes('@media (max-height:700px) { #gameArea:has(> #targetCard:not([hidden])) #hint { left:7rem;'),"Hint offset is not limited to compact target-card layouts");
+check(/@media \(max-width:759px\) \{[\s\S]*?\.move-btn \{[^}]*white-space:nowrap;[^}]*\}[\s\S]*?\.move-btn\.marked \{[^}]*inset 0 0 0 4px #fff;[^}]*\}[\s\S]*?\.move-btn \.clue-mark \{[^}]*width:\.8rem;/.test(index),"Phone move buttons lack compact one-line marked styling");
+check(index.includes('function refreshWinProgress()')&&index.includes('nextWinId=nextAfterLevel(level.id,saved.best)')&&index.includes('lastContinueId=continueAfterLast(saved.best)'),"Win progress targets are not recomputed together");
+check(index.includes('if(!$("winModal").hidden)refreshWinProgress()'),"Storage events do not refresh an open win screen");
+check(index.includes('else{saved=progressStore.refresh();refreshWinProgress();if(level.id===LEVELS.at(-1).id)'),"Next does not refresh progress before choosing its target");
+const baseRows=['.topbar { grid-row:1; }','#levelGuidance { grid-row:2; }','#gameArea { grid-row:3; }','#historyStrip { grid-row:4; }','#movePanel { grid-row:5; }','.bottombar { grid-row:6; }'];
+for(const rule of baseRows)check(index.split(rule).length-1>=2,`Base/landscape row rule is missing or not repeated: ${rule}`);
+for(const rule of ['.topbar { grid-column:1 / -1; grid-row:1;','#levelGuidance { grid-column:1 / -1; grid-row:2;','#gameArea { grid-column:1; grid-row:3;','#historyStrip { grid-column:2; grid-row:3;','#movePanel { grid-column:1 / -1; grid-row:4;','.bottombar { grid-column:1 / -1; grid-row:5;'])check(index.includes(rule),`Wide-layout row rule is missing: ${rule}`);
 for(const {patternName} of LEVELS)if(patternName?.ja)check(!/[ \u3000]/.test(patternName.ja),`Japanese pattern name contains a space: ${patternName.ja}`);
 const assetsBlock=sw.match(/const ASSETS = \[([\s\S]*?)\];/)?.[1]||"";
 const assets=[...assetsBlock.matchAll(/['"](.+?)['"]/g)].map((match)=>match[1]);
@@ -403,8 +513,9 @@ check(/serviceWorker\.register\(\s*["']\.\/sw\.js["']/.test(index),"sw.js is not
 check(!assets.some((asset)=>asset.includes("icon-1024.png")),"Unused icon-1024.png is still precached");
 check(sw.includes("await caches.open(CACHE)"),"Fetch handler does not open only the current cache");
 check(!sw.includes("caches.match("),"Fetch handler searches caches outside the current version");
-check(!sw.includes("cache.put("),"Fetch handler background-refreshes the current cache");
-check(/cache\.addAll\(ASSETS\.map\(\(url\) => new Request\(url, \{ cache: ["']reload["'] \}\)\)\)/.test(sw),"Service-worker install does not bypass the HTTP cache");
+check((sw.match(/cache\.put\(/g)||[]).length===2&&sw.includes("cache.put('./', indexResponse.clone())")&&sw.includes("cache.put('./index.html', indexResponse)"),"Service worker does not store the validated index under both shell URLs");
+check(sw.includes("ASSETS.filter((url) => url !== './' && url !== './index.html')"),"Service worker refetches an index shell through addAll");
+check(/cache\.addAll\(otherAssets\.map\(\(url\) => new Request\(url, \{ cache: ["']reload["'] \}\)\)\)/.test(sw),"Service-worker install does not bypass the HTTP cache");
 // vendor/ is upstream three.js, kept byte-identical: pin its hash instead of scanning it
 const THREE_SHA256="08fd7545d13d2c7fb65ab691530a802dafefd638596501854f267d0fb13c39e7";
 check(createHash("sha256").update(readFileSync(join(WEB_ROOT,"vendor","three.module.min.js"))).digest("hex")===THREE_SHA256,"vendor/three.module.min.js is not the pinned three.js 0.170.0 file");
@@ -471,16 +582,16 @@ function checked(run){
 }
 
 function runLevelTask(id){
-  const level=LEVELS.find((candidate)=>candidate.id===id),index=LEVELS.indexOf(level),old=OLD_SPECS[index];
+  const level=LEVELS.find((candidate)=>candidate.id===id),old=OLD_SPECS.find((candidate)=>candidate.id===id);
   if(prepareHintTarget(level.target,{timeBudgetMs:5000}).timedOut)throw new Error(`L${level.id} worker warmup timed out`);
   const oldStart=old?.kind==="solve"?applyMoves(SOLVED,old.scramble):[...SOLVED];
   const oldTarget=old?.kind==="solve"?[...SOLVED]:old?applyMoves(SOLVED,old.scramble):[...SOLVED];
-  const oldPar=old?distanceWithMoves(oldStart,oldTarget,FACE_MOVES,7):null;
+  const oldPar=old?.scramble.length??null;
   const coreRun=checked(()=>{
     const reference=solutionFor(level);
     check(isSolved(applyMoves(level.start,reference),level.target),`L${level.id} reference does not reach target`);
     const distance=optimalDistance(level.start,level.target,7);
-    const solutions=distance===null?[]:optimalSolutions(level.start,level.target,distance);
+    const solutions=distance===null?[]:solveAll(level.start,level.target,distance);
     check(distance===level.par,`L${level.id} par ${level.par}, optimal ${distance}`);
     return {old,oldPar,reference,distance,solutions};
   });
@@ -495,6 +606,21 @@ function runLevelTask(id){
       check(game.isSolved(),`L${variant.id} V${k} wrong+undo+solution did not solve`);
       check(game.movesUsed===variant.par+2,`L${variant.id} V${k} undo count was ${game.movesUsed}`);
       check(starsFor(game.movesUsed,variant.par)===2,`L${variant.id} V${k} wrong+undo run was not 2 stars`);
+      if(level.clue){
+        const expectedClue=level.clue.map((layer)=>rotateMove(layer,ROTATIONS[k])[0]);
+        check(JSON.stringify(variant.clue)===JSON.stringify(expectedClue),`L${variant.id} V${k} clue rotation is wrong`);
+        const answers=solveAll(variant.start,variant.target,variant.par);
+        check(answersUseOnlyClue(variant.clue,answers),`L${variant.id} V${k} shortest answer leaves clue`);
+        let clueState=[...variant.start],clueHistory=[];
+        for(let step=0;step<=Math.min(3,variant.par-1);step+=1){
+          const hint=hintFor(clueState,variant,{history:clueHistory,timeBudgetMs:5000});
+          check(hint.exact,`L${variant.id} V${k} clue hint at step ${step} is not exact`);
+          check(variant.clue.includes(hint.layer),`L${variant.id} V${k} clue hint layer ${hint.layer} at step ${step} is unmarked`);
+          check(variant.clue.includes(hint.move?.[0]),`L${variant.id} V${k} clue hint move ${hint.move} at step ${step} is unmarked`);
+          check(hint.path.every((move)=>variant.clue.includes(move[0])),`L${variant.id} V${k} clue hint path at step ${step} leaves clue`);
+          if(step<Math.min(3,variant.par-1)){clueHistory.push(hint.move);clueState=applyMove(clueState,hint.move)}
+        }
+      }
       count+=1;
     }
     return {count};

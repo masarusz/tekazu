@@ -34,7 +34,7 @@ node tools/check-levels.mjs
 python3 tools/make-icons.py
 ```
 
-The checker covers move identities, all ten levels in all 24 orientations, optimal pars and answers, hint routes and fallback budgets, hinted-move judgement, scoring, undo/restart behaviour, bots, version strings, offline assets, and forbidden external requests.
+The checker covers move identities, all 25 levels in all 24 orientations, optimal pars and answers, clue rotation, hint routes and fallback budgets, progress migration, scoring, undo/restart behaviour, navigation, version strings, offline assets, and forbidden external requests.
 
 ## Deployment
 
@@ -43,6 +43,12 @@ GitHub Pages serves the contents of this directory as the site root. Configure P
 For every release, update the version together in all literal `?v=` asset URLs, module and worker imports, the `tekazu-v…` service-worker cache name, the exported `VERSION`, and the version labels on Home and in the Levels screen. After deployment, verify the live version labels because Pages may retain older assets briefly.
 
 ## Change Log
+
+### v0.3.0 — 2026-12-19
+
+- Expanded the game to 25 levels in five open chapters
+- Added layer clues, pattern-to-pattern puzzles, chapter lessons, and a chapter-based level picker
+- Preserved existing stars in a safer cross-tab progress store
 
 ### v0.2.2 — 2026-12-19
 

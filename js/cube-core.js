@@ -190,6 +190,13 @@ export function continueAfterLast(best) {
   return LEVELS.find(({ id }) => savedStars(best, id) < 3)?.id ?? null;
 }
 
+export function nextAfterLevel(id, best) {
+  const index = LEVELS.findIndex((level) => level.id === id);
+  if (index < 0) return nextLevelId(best);
+  const unplayed = LEVELS.slice(index + 1).find((level) => savedStars(best, level.id) === 0);
+  return unplayed?.id ?? LEVELS[(index + 1) % LEVELS.length].id;
+}
+
 export function starReason(movesUsed, par, hintTier) {
   const extra = movesUsed > par;
   if (hintTier >= 3) return extra ? "answerExtra" : "answer";
@@ -205,26 +212,60 @@ export function answerVisible(best) {
   return best >= 3;
 }
 
-export const VERSION = "0.2.2";
+export const VERSION = "0.3.0";
 
 const levelSpecs = [
-  { id: 1, kind: "solve", scramble: ["U"] },
-  { id: 2, kind: "solve", scramble: ["R'"] },
-  { id: 3, kind: "solve", scramble: ["U", "R"] },
-  { id: 4, kind: "pattern", patternName: { en: "Stripe", ja: "しま" }, scramble: ["M", "M"] },
-  { id: 5, kind: "solve", scramble: ["M", "U"] },
-  { id: 6, kind: "solve", scramble: ["U", "R'", "F"] },
-  { id: 7, kind: "solve", scramble: ["M", "E", "R"] },
-  { id: 8, kind: "pattern", patternName: { en: "Stripes & Checks", ja: "しまと\u200Bチェック" }, scramble: ["M", "M", "E", "E"] },
-  { id: 9, kind: "solve", scramble: ["M", "U", "S'", "R", "E"] },
-  { id: 10, kind: "pattern", patternName: { en: "Checkerboard", ja: "チェック" }, bonus: true, scramble: ["M", "M", "E", "E", "S", "S"] },
+  { id:1, chapter:1, kind:"solve", scramble:["U"] },
+  { id:2, chapter:1, kind:"solve", scramble:["R'"] },
+  { id:11, chapter:1, kind:"solve", scramble:["U","D"] },
+  { id:3, chapter:1, kind:"solve", scramble:["U","R"] },
+  { id:12, chapter:1, kind:"solve", scramble:["U","R'"] },
+  { id:13, chapter:2, kind:"solve", scramble:["M"] },
+  { id:14, chapter:2, kind:"solve", scramble:["U","E"] },
+  { id:5, chapter:2, kind:"solve", scramble:["M","U"] },
+  { id:15, chapter:2, kind:"solve", clue:["U","R","M"], scramble:["R'","M'","U"] },
+  { id:16, chapter:2, kind:"solve", clue:["U","R","M"], scramble:["M'","U'","R'"] },
+  { id:4, chapter:3, kind:"pattern", patternName:{en:"Stripe",ja:"しま"}, goalSequence:["M","M"], answer:["M","M"] },
+  { id:17, chapter:3, kind:"pattern", patternName:{en:"Three-colour Stripes",ja:"三色のしま"}, goalSequence:["L'","R'"], answer:["L'","R'"] },
+  { id:18, chapter:3, kind:"pattern", patternName:{en:"Stripes & Checks",ja:"しまと\u200Bチェック"}, startSequence:["M","M"], goalSequence:["M","M","E","E"], answer:["E","E"] },
+  { id:8, chapter:3, kind:"pattern", patternName:{en:"Stripes & Checks",ja:"しまと\u200Bチェック"}, goalSequence:["M","M","E","E"], answer:["M","M","E","E"] },
+  { id:19, chapter:3, kind:"solve", startSequence:["M","M","E","E"], goalSequence:[], answer:["E'","E'","M'","M'"] },
+  { id:20, chapter:4, kind:"solve", clue:["U","R"], scramble:["R'","U","R'"] },
+  { id:21, chapter:4, kind:"solve", clue:["U","D","R"], scramble:["R","U","D"] },
+  { id:22, chapter:4, kind:"solve", clue:["U","R","F"], scramble:["U","R'","F'"] },
+  { id:6, chapter:4, kind:"solve", challenge:true, scramble:["U","R'","F"] },
+  { id:7, chapter:4, kind:"solve", challenge:true, scramble:["M","E","R"] },
+  { id:23, chapter:5, kind:"solve", clue:["U","D","R"], scramble:["R","R","U'","D'"] },
+  { id:24, chapter:5, kind:"solve", clue:["U","R"], scramble:["R'","U","R","U"] },
+  { id:25, chapter:5, kind:"pattern", patternName:{en:"Checkerboard",ja:"チェック"}, startSequence:["M","M"], goalSequence:["M","M","E","E","S","S"], answer:["E","E","S","S"] },
+  { id:9, chapter:5, kind:"solve", challenge:true, scramble:["M","U","S'","R","E"] },
+  { id:10, chapter:5, kind:"pattern", patternName:{en:"Checkerboard",ja:"チェック"}, bonus:true, goalSequence:["M","M","E","E","S","S"], answer:["M","M","E","E","S","S"] },
 ];
 
 export const LEVELS = Object.freeze(levelSpecs.map((spec) => {
-  const start = spec.kind === "solve" ? applyMoves(SOLVED, spec.scramble) : [...SOLVED];
-  const target = spec.kind === "solve" ? [...SOLVED] : applyMoves(SOLVED, spec.scramble);
-  return Object.freeze({ ...spec, par: spec.scramble.length, start: Object.freeze(start), target: Object.freeze(target) });
+  const startSequence = spec.startSequence || (spec.kind === "solve" ? spec.scramble : []);
+  const goalSequence = spec.goalSequence || [];
+  const answer = spec.answer || [...spec.scramble].reverse().map(inverse);
+  const scramble = spec.scramble || (spec.kind === "pattern" && startSequence.length === 0 ? goalSequence : startSequence);
+  const start = applyMoves(SOLVED, startSequence);
+  const target = applyMoves(SOLVED, goalSequence);
+  return Object.freeze({
+    ...spec,
+    scramble:Object.freeze([...scramble]),
+    startSequence:Object.freeze([...startSequence]),
+    goalSequence:Object.freeze([...goalSequence]),
+    answer:Object.freeze([...answer]),
+    clue:spec.clue ? Object.freeze([...spec.clue]) : undefined,
+    par:answer.length,
+    start:Object.freeze(start),
+    target:Object.freeze(target),
+  });
 }));
+
+export function levelNumber(id) {
+  const index = LEVELS.findIndex((level) => level.id === id);
+  return index < 0 ? null : index + 1;
+}
 
 export const FREE_MIXES = Object.freeze([
   { key: "easy", turns: 3, hints: true },
@@ -283,16 +324,25 @@ export function variantOf(level, k) {
   if (!Number.isInteger(k) || k < 0 || k >= ROTATIONS.length) throw new Error("Variant index must be from 0 to 23");
   const rotation = ROTATIONS[k];
   const scramble = level.scramble.map((move) => rotateMove(move, rotation));
+  const startSequence = level.startSequence?.map((move) => rotateMove(move, rotation));
+  const goalSequence = level.goalSequence?.map((move) => rotateMove(move, rotation));
+  const answer = solutionFor(level).map((move) => rotateMove(move, rotation));
+  const clue = level.clue?.map((layer) => rotateMove(layer, rotation)[0]);
   return Object.freeze({
     ...level,
     variant: k,
     scramble: Object.freeze(scramble),
+    startSequence: startSequence ? Object.freeze(startSequence) : undefined,
+    goalSequence: goalSequence ? Object.freeze(goalSequence) : undefined,
+    answer: Object.freeze(answer),
+    clue: clue ? Object.freeze(clue) : undefined,
     start: Object.freeze(rotateState(level.start, rotation)),
     target: Object.freeze(rotateState(level.target, rotation)),
   });
 }
 
 export function solutionFor(level) {
+  if (level.answer) return [...level.answer];
   return level.kind === "solve"
     ? [...level.scramble].reverse().map(inverse)
     : [...level.scramble];
@@ -314,6 +364,9 @@ export function createGame(level) {
     get starCap() { return hintTier >= 3 ? 1 : hintTier > 0 ? 2 : 3; },
     get canUndo() { return undoStack.length > 0; },
     get undoMove() { return undoStack.length ? inverse(undoStack[undoStack.length - 1]) : null; },
+    get hasUnmarkedTurn() {
+      return Boolean(level.clue?.length) && reduceTurnHistory(undoStack).some((move) => !level.clue.includes(move[0]));
+    },
     turn(move) {
       state = applyMove(state, move);
       undoStack.push(move);
@@ -338,6 +391,36 @@ export function createGame(level) {
     },
     isSolved() { return isSolved(state, level.target); },
   };
+}
+
+const TURN_AXIS = Object.freeze({ U:"y", D:"y", E:"y", R:"x", L:"x", M:"x", F:"z", B:"z", S:"z" });
+
+export function reduceTurnHistory(history) {
+  let reduced = [...history];
+  while (true) {
+    const next = [];
+    for (let start = 0; start < reduced.length;) {
+      const axis = TURN_AXIS[reduced[start][0]];
+      let end = start;
+      const totals = new Map();
+      const order = [];
+      while (end < reduced.length && TURN_AXIS[reduced[end][0]] === axis) {
+        const layer = reduced[end][0];
+        if (!totals.has(layer)) order.push(layer);
+        totals.set(layer, (totals.get(layer) || 0) + (reduced[end].endsWith("'") ? -1 : 1));
+        end += 1;
+      }
+      for (const layer of order) {
+        const turns = ((totals.get(layer) % 4) + 4) % 4;
+        if (turns === 1) next.push(layer);
+        if (turns === 2) next.push(layer, layer);
+        if (turns === 3) next.push(`${layer}'`);
+      }
+      start = end;
+    }
+    if (next.length === reduced.length && next.every((move, index) => move === reduced[index])) return next;
+    reduced = next;
+  }
 }
 
 function stateKey(state) {
