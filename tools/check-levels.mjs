@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import {
-  FREE_FALLBACKS, FREE_MIXES, LEVELS, MOVES, ROTATIONS, SOLVED, VERSION, answerVisible, applyMove, applyMoves, createFreePuzzle, createGame,
+  FREE_FALLBACKS, FREE_MIXES, LEVELS, MOVES, ROTATIONS, SOLVED, VERSION, answerVisible, applyMove, applyMoves, continueAfterLast, createFreePuzzle, createGame,
   hintFor, inverse, isSameState, isSolved, judgeHintedMove, matchingFacelets, optimalDistance,
-  optimalSolutions, prepareHintTarget, rotateMove, rotateState, solutionFor, starsFor, variantOf,
+  nextLevelId, optimalSolutions, prepareHintTarget, rotateMove, rotateState, solutionFor, starReason, starsFor, totalStars, variantOf,
 } from "../js/cube-core.js";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -128,6 +128,36 @@ for (const { level, reference } of levelResults) {
   check(starsFor(hintedUndoGame.movesUsed,level.par,hintedUndoGame.starCap)===2,`L${level.id} hinted undo play was not 2 stars`);
   console.log(`  L${level.id}: ${game.movesUsed} turns, ${starsFor(game.movesUsed, level.par)} stars`);
 }
+
+console.log("\nHOME PROGRESSION HELPERS");
+const allStars=(value)=>Object.fromEntries(LEVELS.map(({id})=>[id,value]));
+const helperCases=[
+  ["empty",{},1,1,0],
+  ["mid-way",{1:3,2:2},3,2,5],
+  ["gap",{1:3,3:2},2,2,5],
+  ["level 10 first",{10:1},1,1,1],
+  ["all played, one short",{...allStars(3),4:2},4,4,29],
+  ["only level 10 short",{...allStars(3),10:2},10,10,29],
+  ["all 3 stars",allStars(3),null,null,30],
+  ["bad values",{1:4,2:"3",3:-1,4:null},1,1,0],
+];
+for(const [name,best,next,continuation,total] of helperCases){
+  check(nextLevelId(best)===next,`${name}: nextLevelId was ${nextLevelId(best)}, expected ${next}`);
+  check(continueAfterLast(best)===continuation,`${name}: continueAfterLast was ${continueAfterLast(best)}, expected ${continuation}`);
+  check(totalStars(best)===total,`${name}: totalStars was ${totalStars(best)}, expected ${total}`);
+}
+console.log(`  ${helperCases.length} empty, gap, level-10-first, incomplete, complete, and invalid progress cases checked`);
+
+console.log("\nSTAR REASONS");
+const expectedReason=(moves,par,tier)=>tier>=3?(moves>par?"answerExtra":"answer"):tier>=1?(moves>par?"hintExtra":"hint"):(moves>par?"extra":"perfect");
+let reasonChecks=0;
+for(const level of LEVELS)for(const moves of [level.par,level.par+1,level.par+2,level.par+3])for(const tier of [0,1,2,3]){
+  const reason=starReason(moves,level.par,tier),cap=tier>=3?1:tier>=1?2:3,stars=starsFor(moves,level.par,cap);
+  check(reason===expectedReason(moves,level.par,tier),`L${level.id} ${moves} turns tier ${tier}: reason ${reason}`);
+  check((reason==="perfect")===(stars===3),`L${level.id} ${moves} turns tier ${tier}: ${reason} disagrees with ${stars} stars`);
+  reasonChecks+=1;
+}
+console.log(`  ${reasonChecks} par through par+3 × hint tiers 0–3 cases checked`);
 
 console.log("\nHINT CAPS AND ANSWER REVEAL");
 for(const level of LEVELS){
@@ -345,11 +375,31 @@ for(const [mixIndex,mix] of FREE_MIXES.filter(({hints})=>hints).entries()){
   const puzzle=generatedFree[mix.key][60],history=[];let state=[...puzzle.start];
   for(let step=0;step<80&&optimalDistance(state,puzzle.target,8)!==null;step+=1){const move=MOVES[Math.floor(random()*MOVES.length)];history.push(move);state=applyMove(state,move)}
   check(history.length>0&&optimalDistance(state,puzzle.target,8)===null,`${mix.key} did not reach distance > 8 for the fallback check`);
-  const distantFallback=hintFor(state,puzzle,{history,timeBudgetMs:0});
+  const distantFallback=hintFor(state,puzzle,{history,timeBudgetMs:5000});
   check(distantFallback.exact===false,`${mix.key} distance > 8 hint did not use fallback`);
   check(isSolved(applyMoves(state,distantFallback.path),puzzle.target),`${mix.key} distance > 8 fallback misses the goal`);
   console.log(`  ${mix.key}: ${checked} states; ${exact} exact, ${fallback} fallback; distance > 8 fallback checked`);
 }
+
+console.log("\nFREE ZERO-BUDGET HINTS");
+let zeroBudgetChecks=0;
+for(const [mixIndex,mix] of FREE_MIXES.filter(({hints})=>hints).entries()){
+  const random=mulberry32(0x0B0D60+mixIndex*2017);
+  for(let sample=0;sample<10;sample+=1){
+    const puzzle=generatedFree[mix.key][120+sample],history=[];let state=[...puzzle.start];
+    for(let turn=0;turn<3;turn+=1){
+      const hint=hintFor(state,puzzle,{history,timeBudgetMs:0});
+      check(hint.exact===false,`${mix.key} zero-budget sample ${sample} turn ${turn} was exact`);
+      check(isSolved(applyMoves(state,hint.path),puzzle.target),`${mix.key} zero-budget sample ${sample} turn ${turn} misses the goal`);
+      zeroBudgetChecks+=1;
+      if(turn===2)break;
+      const choices=MOVES.filter((move)=>optimalDistance(applyMove(state,move),puzzle.target,8)!==null);
+      check(choices.length>0,`${mix.key} zero-budget sample ${sample} has no within-8 turn`);
+      const move=choices[Math.floor(random()*choices.length)];history.push(move);state=applyMove(state,move);
+    }
+  }
+}
+console.log(`  ${zeroBudgetChecks} starts/turn states: 0 ms always fell back and every path reached the goal`);
 
 console.log("\nFOLLOWING FREE HINTS");
 for(const [mixIndex,mix] of FREE_MIXES.filter(({hints})=>hints).entries()){
@@ -483,9 +533,22 @@ for(const path of versionFiles){
 check(versionCount>0,"No versioned asset URLs found");
 const sw=readFileSync(join(WEB_ROOT,"sw.js"),"utf8"),index=readFileSync(join(WEB_ROOT,"index.html"),"utf8");
 check(sw.includes(`tekazu-v${VERSION}`),"Service-worker cache version does not match VERSION");
-check(index.includes(`Tekazu v${VERSION}`),"UI version label does not match VERSION");
+const versionLabels=[...index.matchAll(/Tekazu v([0-9]+\.[0-9]+\.[0-9]+)/g)];
+check(versionLabels.length>=2,`Expected at least 2 UI version labels, found ${versionLabels.length}`);
+for(const [,version] of versionLabels)check(version===VERSION,`UI version label Tekazu v${version} does not match ${VERSION}`);
 check(/const STORAGE_KEY = ["']tekazu-v1["'];/.test(index),"Level storage constant is missing from index.html");
 check(/const FREE_STORAGE_KEY = ["']tekazu-free-v1["'];/.test(index),"Free-mode storage constant is missing from index.html");
+check(/const INTRO_STORAGE_KEY = ["']tekazu-intro-v1["'];/.test(index),"Star-intro storage constant is missing from index.html");
+check(!index.includes("⌂"),"index.html still contains the old house-like view-reset glyph");
+const textBlocks=index.match(/const TEXT = \{\s*en: \{([\s\S]*?)\},\s*ja: \{([\s\S]*?)\},\s*\};/);
+check(Boolean(textBlocks),"Bilingual TEXT blocks could not be read");
+if(textBlocks){
+  const keys=(block)=>new Set([...block.matchAll(/(?:^|,\s*)([A-Za-z][A-Za-z0-9]*):/g)].map((match)=>match[1]));
+  const enKeys=keys(textBlocks[1]),jaKeys=keys(textBlocks[2]);
+  for(const key of enKeys)check(jaKeys.has(key),`English text key ${key} has no Japanese text`);
+  for(const key of jaKeys)check(enKeys.has(key),`Japanese text key ${key} has no English text`);
+  check(enKeys.size===jaKeys.size,`TEXT key counts differ: EN ${enKeys.size}, JA ${jaKeys.size}`);
+}
 const assetsBlock=sw.match(/const ASSETS = \[([\s\S]*?)\];/)?.[1]||"";
 const assets=[...assetsBlock.matchAll(/['"](.+?)['"]/g)].map((match)=>match[1]);
 check(assets.length>0,"Service-worker asset list could not be read");

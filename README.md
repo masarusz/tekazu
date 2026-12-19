@@ -48,6 +48,8 @@ For every release, update the version together in all literal `?v=` asset URLs, 
 
 - Free mode with four mix sizes, a visibility-aware timer, separate time and turn bests, and same/new cube controls
 - Free-mode hints for 3-, 5-, and 8-turn mixes, with a hint-free full mix
+- A full-screen Home with progress-aware play/continue actions, separate level and free-mode pickers, and preserved in-progress cubes
+- Clearer three-slot star results and reasons, a one-time star guide, and a dedicated last-level continuation screen
 
 ### v0.1.0 — 2026-12-19
 

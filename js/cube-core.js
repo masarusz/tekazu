@@ -175,6 +175,32 @@ export function starsFor(movesUsed, par, cap = 3) {
   return Math.min(earned, cap);
 }
 
+function savedStars(best, id) {
+  const value = best && typeof best === "object" ? best[id] : 0;
+  return Number.isInteger(value) && value >= 1 && value <= 3 ? value : 0;
+}
+
+export function nextLevelId(best) {
+  const unplayed = LEVELS.find(({ id }) => savedStars(best, id) === 0);
+  if (unplayed) return unplayed.id;
+  return LEVELS.find(({ id }) => savedStars(best, id) < 3)?.id ?? null;
+}
+
+export function continueAfterLast(best) {
+  return LEVELS.find(({ id }) => savedStars(best, id) < 3)?.id ?? null;
+}
+
+export function starReason(movesUsed, par, hintTier) {
+  const extra = movesUsed > par;
+  if (hintTier >= 3) return extra ? "answerExtra" : "answer";
+  if (hintTier >= 1) return extra ? "hintExtra" : "hint";
+  return extra ? "extra" : "perfect";
+}
+
+export function totalStars(best) {
+  return LEVELS.reduce((sum, { id }) => sum + savedStars(best, id), 0);
+}
+
 export function answerVisible(best) {
   return best >= 3;
 }
