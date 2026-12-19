@@ -40,9 +40,13 @@ The checker covers move identities, all ten levels in all 24 orientations, optim
 
 GitHub Pages serves the contents of this directory as the site root. Configure Pages for the repository's `main` branch and root directory.
 
-For every release, update the version together in all literal `?v=` asset URLs, module and worker imports, the `tekazu-v…` service-worker cache name, the exported `VERSION`, and the version label in the Levels screen. After deployment, verify the live version label because Pages may retain older assets briefly.
+For every release, update the version together in all literal `?v=` asset URLs, module and worker imports, the `tekazu-v…` service-worker cache name, the exported `VERSION`, and the version labels on Home and in the Levels screen. After deployment, verify the live version labels because Pages may retain older assets briefly.
 
 ## Change Log
+
+### v0.2.1 — 2026-12-19
+
+- Japanese text rewritten with normal kanji for players aged 10 and up
 
 ### v0.2.0 — 2026-12-19
 

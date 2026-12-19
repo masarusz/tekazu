@@ -56,9 +56,10 @@ const parallelResultsPromise=runTaskPool([
   ...FREE_MIXES.map((mix)=>({type:"mix",key:mix.key,weight:mix.key==="hard"?950:mix.key==="normal"?900:mix.key==="easy"?850:300})),
   {type:"easy-sequences",weight:800},
 ]);
-const LEVELS_SHA256 = "33ff7df0c5c68561a7eb7c551efa8294e71d3daea61763de708de0c0406c6a37";
-check(createHash("sha256").update(JSON.stringify(LEVELS)).digest("hex")===LEVELS_SHA256,"LEVELS changed from the pinned baseline definition");
-console.log(`LEVELS SHA-256\n  ${LEVELS_SHA256} pinned and unchanged\n`);
+const LEVELS_SHA256 = "c8c9524023c94646bd33ccefe78d0dff498f80862183d8c0920f220fda132ab7";
+const puzzleData=LEVELS.map(({patternName,...level})=>level);
+check(createHash("sha256").update(JSON.stringify(puzzleData)).digest("hex")===LEVELS_SHA256,"LEVELS puzzle data changed from the pinned v0.2.0 definition");
+console.log(`LEVELS PUZZLE-DATA SHA-256 (patternName excluded)\n  ${LEVELS_SHA256} pinned from v0.2.0 and unchanged\n`);
 console.log("MOVE SANITY");
 for (const move of MOVES) {
   check(isSameState(applyMoves(SOLVED, [move, move, move, move]), SOLVED), `${move} four-turn identity failed`);
@@ -368,7 +369,9 @@ if(textBlocks){
   for(const key of enKeys)check(jaKeys.has(key),`English text key ${key} has no Japanese text`);
   for(const key of jaKeys)check(enKeys.has(key),`Japanese text key ${key} has no English text`);
   check(enKeys.size===jaKeys.size,`TEXT key counts differ: EN ${enKeys.size}, JA ${jaKeys.size}`);
+  for(const [,value] of textBlocks[2].matchAll(/(?:^|,)\s*[A-Za-z][A-Za-z0-9]*:\s*"([^"]*)"/g))check(!/[ \u3000]/.test(value),`Japanese UI string contains a space: ${value}`);
 }
+for(const {patternName} of LEVELS)if(patternName?.ja)check(!/[ \u3000]/.test(patternName.ja),`Japanese pattern name contains a space: ${patternName.ja}`);
 const assetsBlock=sw.match(/const ASSETS = \[([\s\S]*?)\];/)?.[1]||"";
 const assets=[...assetsBlock.matchAll(/['"](.+?)['"]/g)].map((match)=>match[1]);
 check(assets.length>0,"Service-worker asset list could not be read");

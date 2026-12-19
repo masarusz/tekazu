@@ -205,7 +205,7 @@ export function answerVisible(best) {
   return best >= 3;
 }
 
-export const VERSION = "0.2.0";
+export const VERSION = "0.2.1";
 
 const levelSpecs = [
   { id: 1, kind: "solve", scramble: ["U"] },
@@ -215,7 +215,7 @@ const levelSpecs = [
   { id: 5, kind: "solve", scramble: ["M", "U"] },
   { id: 6, kind: "solve", scramble: ["U", "R'", "F"] },
   { id: 7, kind: "solve", scramble: ["M", "E", "R"] },
-  { id: 8, kind: "pattern", patternName: { en: "Stripes & Checks", ja: "しまと チェック" }, scramble: ["M", "M", "E", "E"] },
+  { id: 8, kind: "pattern", patternName: { en: "Stripes & Checks", ja: "しまとチェック" }, scramble: ["M", "M", "E", "E"] },
   { id: 9, kind: "solve", scramble: ["M", "U", "S'", "R", "E"] },
   { id: 10, kind: "pattern", patternName: { en: "Checkerboard", ja: "チェック" }, bonus: true, scramble: ["M", "M", "E", "E", "S", "S"] },
 ];
