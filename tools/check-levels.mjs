@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import {
-  LEVELS, MOVES, ROTATIONS, SOLVED, VERSION, answerVisible, applyMove, applyMoves, createGame,
+  FREE_FALLBACKS, FREE_MIXES, LEVELS, MOVES, ROTATIONS, SOLVED, VERSION, answerVisible, applyMove, applyMoves, continueAfterLast, createFreePuzzle, createGame,
   hintFor, inverse, isSameState, isSolved, judgeHintedMove, matchingFacelets, optimalDistance,
-  optimalSolutions, prepareHintTarget, rotateMove, rotateState, solutionFor, starsFor, variantOf,
+  nextLevelId, optimalSolutions, prepareHintTarget, rotateMove, rotateState, solutionFor, starReason, starsFor, totalStars, variantOf,
 } from "../js/cube-core.js";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -47,6 +47,9 @@ function distanceWithMoves(start, target, moves, maxDepth = 7) {
 }
 
 console.log(`Tekazu v${VERSION} release checker\n`);
+const LEVELS_SHA256 = "33ff7df0c5c68561a7eb7c551efa8294e71d3daea61763de708de0c0406c6a37";
+check(createHash("sha256").update(JSON.stringify(LEVELS)).digest("hex")===LEVELS_SHA256,"LEVELS changed from the pinned baseline definition");
+console.log(`LEVELS SHA-256\n  ${LEVELS_SHA256} pinned and unchanged\n`);
 console.log("MOVE SANITY");
 for (const move of MOVES) {
   check(isSameState(applyMoves(SOLVED, [move, move, move, move]), SOLVED), `${move} four-turn identity failed`);
@@ -125,6 +128,36 @@ for (const { level, reference } of levelResults) {
   check(starsFor(hintedUndoGame.movesUsed,level.par,hintedUndoGame.starCap)===2,`L${level.id} hinted undo play was not 2 stars`);
   console.log(`  L${level.id}: ${game.movesUsed} turns, ${starsFor(game.movesUsed, level.par)} stars`);
 }
+
+console.log("\nHOME PROGRESSION HELPERS");
+const allStars=(value)=>Object.fromEntries(LEVELS.map(({id})=>[id,value]));
+const helperCases=[
+  ["empty",{},1,1,0],
+  ["mid-way",{1:3,2:2},3,2,5],
+  ["gap",{1:3,3:2},2,2,5],
+  ["level 10 first",{10:1},1,1,1],
+  ["all played, one short",{...allStars(3),4:2},4,4,29],
+  ["only level 10 short",{...allStars(3),10:2},10,10,29],
+  ["all 3 stars",allStars(3),null,null,30],
+  ["bad values",{1:4,2:"3",3:-1,4:null},1,1,0],
+];
+for(const [name,best,next,continuation,total] of helperCases){
+  check(nextLevelId(best)===next,`${name}: nextLevelId was ${nextLevelId(best)}, expected ${next}`);
+  check(continueAfterLast(best)===continuation,`${name}: continueAfterLast was ${continueAfterLast(best)}, expected ${continuation}`);
+  check(totalStars(best)===total,`${name}: totalStars was ${totalStars(best)}, expected ${total}`);
+}
+console.log(`  ${helperCases.length} empty, gap, level-10-first, incomplete, complete, and invalid progress cases checked`);
+
+console.log("\nSTAR REASONS");
+const expectedReason=(moves,par,tier)=>tier>=3?(moves>par?"answerExtra":"answer"):tier>=1?(moves>par?"hintExtra":"hint"):(moves>par?"extra":"perfect");
+let reasonChecks=0;
+for(const level of LEVELS)for(const moves of [level.par,level.par+1,level.par+2,level.par+3])for(const tier of [0,1,2,3]){
+  const reason=starReason(moves,level.par,tier),cap=tier>=3?1:tier>=1?2:3,stars=starsFor(moves,level.par,cap);
+  check(reason===expectedReason(moves,level.par,tier),`L${level.id} ${moves} turns tier ${tier}: reason ${reason}`);
+  check((reason==="perfect")===(stars===3),`L${level.id} ${moves} turns tier ${tier}: ${reason} disagrees with ${stars} stars`);
+  reasonChecks+=1;
+}
+console.log(`  ${reasonChecks} par through par+3 × hint tiers 0–3 cases checked`);
 
 console.log("\nHINT CAPS AND ANSWER REVEAL");
 for(const level of LEVELS){
@@ -270,6 +303,134 @@ for(const baseLevel of LEVELS.slice(-3)){
 }
 console.log(`  ${farFallbacks} far-off fallback paths checked`);
 
+const FREE_AXIS={U:"y",D:"y",E:"y",R:"x",L:"x",M:"x",F:"z",B:"z",S:"z"};
+const freeRuleKept=(scramble)=>scramble.every((move,index)=>index===0||FREE_AXIS[move[0]]!==FREE_AXIS[scramble[index-1][0]]);
+function repeatingScrambleRandom(scramble){
+  const values=scramble.map((move,index)=>{const previousAxis=index?FREE_AXIS[scramble[index-1][0]]:null,choices=previousAxis?MOVES.filter((candidate)=>FREE_AXIS[candidate[0]]!==previousAxis):MOVES,choice=choices.indexOf(move);check(choice>=0,`Rejecting scramble has an invalid transition: ${sequenceLabel(scramble)}`);return (choice+.5)/choices.length});
+  let cursor=0;return()=>values[cursor++%values.length];
+}
+
+console.log("\nFREE MIX SCRAMBLES");
+let easySequences=0;
+for(const first of MOVES)for(const second of MOVES)for(const third of MOVES){
+  const scramble=[first,second,third];if(!freeRuleKept(scramble))continue;easySequences+=1;
+  check(optimalDistance(applyMoves(SOLVED,scramble),SOLVED,8)===3,`Easy sequence ${sequenceLabel(scramble)} is not distance 3`);
+}
+check(easySequences===2592,`Expected 2,592 easy sequences, found ${easySequences}`);
+const generatedFree={easy:[],normal:[],hard:[],full:[]};
+for(const [mixIndex,mix] of FREE_MIXES.entries()){
+  const count=mix.key==="full"?1000:200,seed=0xF2EE00+mixIndex*7919,random=mulberry32(seed);
+  for(let sample=0;sample<count;sample+=1){
+    const puzzle=createFreePuzzle(mix.key,random);generatedFree[mix.key].push(puzzle);
+    check(Object.isFrozen(puzzle)&&Object.isFrozen(puzzle.scramble)&&Object.isFrozen(puzzle.start),`${mix.key} puzzle is not frozen`);
+    check(puzzle.id===`free-${mix.key}`&&puzzle.mode==="free"&&puzzle.mix===mix.key,`${mix.key} puzzle metadata is wrong`);
+    check(puzzle.scramble.length===mix.turns,`${mix.key} scramble has ${puzzle.scramble.length} turns`);
+    check(freeRuleKept(puzzle.scramble),`${mix.key} scramble breaks the axis rule: ${sequenceLabel(puzzle.scramble)}`);
+    check(!isSolved(puzzle.start,puzzle.target),`${mix.key} puzzle is solved`);
+    check(isSameState(puzzle.start,applyMoves(SOLVED,puzzle.scramble)),`${mix.key} start does not match its scramble`);
+    if(mix.key!=="full")check(optimalDistance(puzzle.start,puzzle.target,8)===mix.turns,`${mix.key} puzzle is not distance ${mix.turns}`);
+    else if(sample<100)check(optimalDistance(puzzle.start,puzzle.target,8)===null,"Full puzzle is at distance 8 or less");
+  }
+  if(mix.key==="full")check(new Set(generatedFree.full.map(({scramble})=>scramble.join(" "))).size===1000,"Full mix generation did not produce 1,000 different puzzles");
+  console.log(`  ${mix.key}: ${count} generated; ${mix.turns} turns; ${mix.hints?"hints":"no hints"}`);
+}
+check(FREE_MIXES.find(({key})=>key==="full")?.hints===false,"Full mix must have hints: false");
+console.log(`  ${easySequences} possible easy scrambles are all exact distance 3`);
+
+console.log("\nFREE BACKUP SCRAMBLES");
+for(const [key,expected] of [["normal",5],["hard",8],["full",null]]){
+  const scramble=FREE_FALLBACKS[key],distance=optimalDistance(applyMoves(SOLVED,scramble),SOLVED,8);
+  check(Object.isFrozen(scramble),`${key} backup scramble is not frozen`);
+  check(scramble.length===(key==="full"?40:expected),`${key} backup scramble has the wrong length`);
+  check(freeRuleKept(scramble),`${key} backup scramble breaks the axis rule`);
+  check(distance===expected,`${key} backup scramble distance is ${distance}, expected ${expected??"> 8"}`);
+}
+const rejectingScrambles={
+  normal:["S","D","S'","E'","B"],
+  hard:["R'","S","U'","M'","E","M","F'","E'"],
+  full:Array.from({length:40},(_,index)=>["R","U","R'","U'"][index%4]),
+};
+for(const [key,rejecting] of Object.entries(rejectingScrambles)){
+  const expected=key==="normal"?5:key==="hard"?8:null,distance=optimalDistance(applyMoves(SOLVED,rejecting),SOLVED,8);
+  check(expected===null?distance!==null:distance!==expected,`${key} rejecting scramble unexpectedly passed validation`);
+  const puzzle=createFreePuzzle(key,repeatingScrambleRandom(rejecting));
+  check(puzzle.scramble.join(" ")===FREE_FALLBACKS[key].join(" "),`${key} did not use its backup after every retry failed`);
+  check(!isSolved(puzzle.start,puzzle.target),`${key} backup path returned a solved puzzle`);
+}
+console.log("  Length, axis rule, target distance, and forced backup paths checked");
+
+console.log("\nFREE HINTS");
+for(const [mixIndex,mix] of FREE_MIXES.filter(({hints})=>hints).entries()){
+  const random=mulberry32(0xF4EE11+mixIndex*1237);let checked=0,exact=0,fallback=0;
+  for(let sample=0;sample<60;sample+=1){
+    const puzzle=generatedFree[mix.key][sample];
+    for(const extra of [0,1,3,6,12]){
+      const history=[];let state=[...puzzle.start];
+      for(let step=0;step<extra;step+=1){const move=MOVES[Math.floor(random()*MOVES.length)];history.push(move);state=applyMove(state,move)}
+      const hint=hintFor(state,puzzle,{history,timeBudgetMs:5000});checked+=1;
+      check(isSolved(applyMoves(state,hint.path),puzzle.target),`${mix.key} sample ${sample} +${extra} hint misses the goal`);
+      if(hint.exact){exact+=1;check(hint.path.length===optimalDistance(state,puzzle.target,8),`${mix.key} sample ${sample} +${extra} exact hint is not shortest`)}else fallback+=1;
+    }
+  }
+  const puzzle=generatedFree[mix.key][60],history=[];let state=[...puzzle.start];
+  for(let step=0;step<80&&optimalDistance(state,puzzle.target,8)!==null;step+=1){const move=MOVES[Math.floor(random()*MOVES.length)];history.push(move);state=applyMove(state,move)}
+  check(history.length>0&&optimalDistance(state,puzzle.target,8)===null,`${mix.key} did not reach distance > 8 for the fallback check`);
+  const distantFallback=hintFor(state,puzzle,{history,timeBudgetMs:5000});
+  check(distantFallback.exact===false,`${mix.key} distance > 8 hint did not use fallback`);
+  check(isSolved(applyMoves(state,distantFallback.path),puzzle.target),`${mix.key} distance > 8 fallback misses the goal`);
+  console.log(`  ${mix.key}: ${checked} states; ${exact} exact, ${fallback} fallback; distance > 8 fallback checked`);
+}
+
+console.log("\nFREE ZERO-BUDGET HINTS");
+let zeroBudgetChecks=0;
+for(const [mixIndex,mix] of FREE_MIXES.filter(({hints})=>hints).entries()){
+  const random=mulberry32(0x0B0D60+mixIndex*2017);
+  for(let sample=0;sample<10;sample+=1){
+    const puzzle=generatedFree[mix.key][120+sample],history=[];let state=[...puzzle.start];
+    for(let turn=0;turn<3;turn+=1){
+      const hint=hintFor(state,puzzle,{history,timeBudgetMs:0});
+      check(hint.exact===false,`${mix.key} zero-budget sample ${sample} turn ${turn} was exact`);
+      check(isSolved(applyMoves(state,hint.path),puzzle.target),`${mix.key} zero-budget sample ${sample} turn ${turn} misses the goal`);
+      zeroBudgetChecks+=1;
+      if(turn===2)break;
+      const choices=MOVES.filter((move)=>optimalDistance(applyMove(state,move),puzzle.target,8)!==null);
+      check(choices.length>0,`${mix.key} zero-budget sample ${sample} has no within-8 turn`);
+      const move=choices[Math.floor(random()*choices.length)];history.push(move);state=applyMove(state,move);
+    }
+  }
+}
+console.log(`  ${zeroBudgetChecks} starts/turn states: 0 ms always fell back and every path reached the goal`);
+
+console.log("\nFOLLOWING FREE HINTS");
+for(const [mixIndex,mix] of FREE_MIXES.filter(({hints})=>hints).entries()){
+  const random=mulberry32(0xF01100+mixIndex*3571);let maxTurns=0;
+  for(let sample=0;sample<30;sample+=1){
+    const puzzle=generatedFree[mix.key][90+sample],history=[];let state=[...puzzle.start];
+    for(let wrong=0;wrong<3;wrong+=1){const move=MOVES[Math.floor(random()*MOVES.length)];history.push(move);state=applyMove(state,move)}
+    let followed=0;
+    while(!isSolved(state,puzzle.target)&&followed<40){const hint=hintFor(state,puzzle,{history,timeBudgetMs:5000});check(Boolean(hint.move),`${mix.key} sample ${sample} returned no move before solved`);if(!hint.move)break;history.push(hint.move);state=applyMove(state,hint.move);followed+=1}
+    check(isSolved(state,puzzle.target),`${mix.key} sample ${sample} did not solve by following hints`);maxTurns=Math.max(maxTurns,followed);
+  }
+  console.log(`  ${mix.key}: 30 puzzles solved after 3 extra turns; max ${maxTurns} followed hints`);
+}
+
+console.log("\nFREE HINTED-MOVE BOUNDARY");
+{
+  let boundary=null;
+  for(const puzzle of generatedFree.hard){const after=puzzle.start;for(const move of MOVES){const before=applyMove(after,inverse(move));if(optimalDistance(before,puzzle.target,8)===null){boundary={puzzle,before,after,move};break}}if(boundary)break}
+  check(Boolean(boundary),"Could not find a free 9→8 boundary sample");
+  if(boundary){
+    const beforeKey=stateKey(boundary.before),right=judgeHintedMove(boundary.before,boundary.after,boundary.puzzle,{beforeStateKey:beforeKey,timeBudgetMs:5000});
+    check(right==="right",`Free 9→8 move was ${right}`);
+    const fartherMove=MOVES.find((move)=>optimalDistance(applyMove(boundary.before,move),boundary.puzzle.target,8)===null);check(Boolean(fartherMove),"9-distance sample has no beyond-8 neighbour");const farther=fartherMove?applyMove(boundary.before,fartherMove):boundary.before;
+    const unknown=judgeHintedMove(boundary.before,farther,boundary.puzzle,{beforeStateKey:beforeKey,timeBudgetMs:5000});
+    check(unknown==="unknown",`Free beyond-8→beyond-8 move was ${unknown}`);
+    check(judgeHintedMove(boundary.before,boundary.after,LEVELS[0],{beforeStateKey:beforeKey,timeBudgetMs:5000})==="unknown","Level behaviour changed for the 9→8 input");
+    check(judgeHintedMove(boundary.before,farther,LEVELS[0],{beforeStateKey:beforeKey,timeBudgetMs:5000})==="unknown","Level behaviour changed for the beyond-8 input");
+    console.log("  Free 9→8 right; beyond-8 unknown; matching level inputs remain unknown");
+  }
+}
+
 function greedy(level) {
   let state = [...level.start];
   let previous = null;
@@ -372,7 +533,22 @@ for(const path of versionFiles){
 check(versionCount>0,"No versioned asset URLs found");
 const sw=readFileSync(join(WEB_ROOT,"sw.js"),"utf8"),index=readFileSync(join(WEB_ROOT,"index.html"),"utf8");
 check(sw.includes(`tekazu-v${VERSION}`),"Service-worker cache version does not match VERSION");
-check(index.includes(`Tekazu v${VERSION}`),"UI version label does not match VERSION");
+const versionLabels=[...index.matchAll(/Tekazu v([0-9]+\.[0-9]+\.[0-9]+)/g)];
+check(versionLabels.length>=2,`Expected at least 2 UI version labels, found ${versionLabels.length}`);
+for(const [,version] of versionLabels)check(version===VERSION,`UI version label Tekazu v${version} does not match ${VERSION}`);
+check(/const STORAGE_KEY = ["']tekazu-v1["'];/.test(index),"Level storage constant is missing from index.html");
+check(/const FREE_STORAGE_KEY = ["']tekazu-free-v1["'];/.test(index),"Free-mode storage constant is missing from index.html");
+check(/const INTRO_STORAGE_KEY = ["']tekazu-intro-v1["'];/.test(index),"Star-intro storage constant is missing from index.html");
+check(!index.includes("⌂"),"index.html still contains the old house-like view-reset glyph");
+const textBlocks=index.match(/const TEXT = \{\s*en: \{([\s\S]*?)\},\s*ja: \{([\s\S]*?)\},\s*\};/);
+check(Boolean(textBlocks),"Bilingual TEXT blocks could not be read");
+if(textBlocks){
+  const keys=(block)=>new Set([...block.matchAll(/(?:^|,\s*)([A-Za-z][A-Za-z0-9]*):/g)].map((match)=>match[1]));
+  const enKeys=keys(textBlocks[1]),jaKeys=keys(textBlocks[2]);
+  for(const key of enKeys)check(jaKeys.has(key),`English text key ${key} has no Japanese text`);
+  for(const key of jaKeys)check(enKeys.has(key),`Japanese text key ${key} has no English text`);
+  check(enKeys.size===jaKeys.size,`TEXT key counts differ: EN ${enKeys.size}, JA ${jaKeys.size}`);
+}
 const assetsBlock=sw.match(/const ASSETS = \[([\s\S]*?)\];/)?.[1]||"";
 const assets=[...assetsBlock.matchAll(/['"](.+?)['"]/g)].map((match)=>match[1]);
 check(assets.length>0,"Service-worker asset list could not be read");

@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Tekazu 手数</title>
-  <meta name="description" content="A short-move 3×3 cube puzzle game with ten playful levels.">
+  <meta name="description" content="A playful 3×3 cube puzzle game with levels and a free-play mode.">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="icon" sizes="192x192" href="icons/icon-192.png">
-  <link rel="manifest" href="manifest.webmanifest?v=0.1.0">
+  <link rel="manifest" href="manifest.webmanifest?v=0.2.0">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Tekazu">
@@ -17,16 +17,19 @@
   <style>
     :root { color-scheme: light dark; --bg:#f7f7f2; --panel:rgba(255,255,255,.88); --ink:#252638; --muted:#686a78; --accent:#5965d8; --line:rgba(43,45,66,.14); }
     * { box-sizing:border-box; }
+    [hidden] { display:none!important; }
     html, body { width:100%; height:100%; margin:0; overflow:hidden; overscroll-behavior:none; font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
     body { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
     button { font:inherit; color:inherit; border:0; cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+    button:focus { outline:none; }
     button:focus-visible { outline:3px solid #7c88ff; outline-offset:2px; }
     #app { height:100%; min-height:100%; display:grid; grid-template-rows:auto minmax(0,1fr) auto auto auto; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
     .topbar,.bottombar { position:relative; z-index:5; display:flex; align-items:center; gap:.35rem; min-height:54px; padding:.4rem .45rem; background:var(--panel); backdrop-filter:blur(14px); touch-action:none; }
     .topbar { border-bottom:1px solid var(--line); }
-    .brand { font-weight:850; letter-spacing:.02em; }
+    #homeButton { flex:0 0 44px; width:44px; min-height:44px; padding:0; display:grid; place-items:center; font-size:1.25rem; border-radius:12px; background:rgba(89,101,216,.11); }
     .level-label { font-weight:750; }
     .stat { color:var(--muted); font-size:.9rem; white-space:nowrap; }
+    #parLabel.timer { color:var(--ink); font-weight:800; font-variant-numeric:tabular-nums; }
     #capBadge { display:none; margin-left:.2rem; padding:.18rem .42rem; border-radius:999px; background:rgba(242,153,74,.2); color:var(--ink); font-size:.72rem; font-weight:750; white-space:nowrap; }
     .moves-stat { margin-left:auto; color:var(--ink); font-weight:750; }
     .small-btn,.control-btn { min-height:38px; border-radius:12px; background:rgba(89,101,216,.11); padding:.4rem .65rem; font-weight:700; }
@@ -43,7 +46,9 @@
     .feedback-copy { display:flex; flex-direction:column; min-width:0; }
     .feedback-copy b { font-size:1.3rem; line-height:1.2; font-weight:900; }
     .feedback-copy small { margin-top:.2rem; font-size:.82rem; line-height:1.25; font-weight:750; }
-    #viewReset { position:absolute; right:.7rem; bottom:.7rem; width:42px; height:42px; border-radius:50%; background:var(--panel); box-shadow:0 3px 14px rgba(20,22,35,.15); font-size:1.15rem; }
+    #viewReset { position:absolute; right:.7rem; bottom:.7rem; width:42px; height:42px; display:grid; place-items:center; border-radius:50%; background:var(--panel); box-shadow:0 3px 14px rgba(20,22,35,.15); }
+    #viewReset svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+    #newCubeButton { position:absolute; left:.7rem; bottom:.7rem; z-index:3; min-height:44px; border-radius:14px; padding:.55rem .8rem; background:var(--panel); box-shadow:0 3px 14px rgba(20,22,35,.15); font-size:.82rem; font-weight:800; }
     #targetCard { position:absolute; left:.65rem; top:3.1rem; width:150px; z-index:2; pointer-events:none; border:1px solid var(--line); border-radius:14px; padding:.5rem; background:var(--panel); box-shadow:0 4px 18px rgba(20,22,35,.1); }
     #targetCard h2 { font-size:.78rem; margin:0 0 .35rem; color:var(--muted); }
     .net { display:grid; grid-template-columns:repeat(4,1fr); grid-template-rows:repeat(3,1fr); gap:3px; }
@@ -58,6 +63,7 @@
     .control-btn { flex:1; min-width:0; min-height:46px; padding:.25rem .1rem; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.08rem; font-size:clamp(.62rem,2.8vw,.9rem); white-space:nowrap; }
     .control-btn span { max-width:100%; white-space:nowrap; }
     .control-btn:disabled { opacity:.38; cursor:default; }
+    #hintButton.no-hints { opacity:.5; }
     #hintButton.nudge { box-shadow:0 0 0 3px rgba(242,201,76,.7),0 0 15px rgba(242,201,76,.75); animation:hint-ring 1.45s ease-in-out infinite; }
     #undoButton.hint-wrong { box-shadow:0 0 0 3px rgba(242,201,76,.82),0 0 18px rgba(242,201,76,.9); animation:undo-ring 1s ease-in-out infinite; }
     @keyframes hint-ring { 50% { box-shadow:0 0 0 6px rgba(242,201,76,.18),0 0 22px rgba(242,201,76,.85); } }
@@ -71,16 +77,50 @@
     .card { width:min(520px,100%); max-height:min(760px,calc(100vh - max(1rem,env(safe-area-inset-top)) - max(1rem,env(safe-area-inset-bottom)))); max-height:min(760px,calc(100dvh - max(1rem,env(safe-area-inset-top)) - max(1rem,env(safe-area-inset-bottom)))); overflow:auto; border-radius:24px; padding:1.2rem; background:var(--bg); box-shadow:0 20px 70px rgba(0,0,0,.32); touch-action:pan-y; }
     .card h1 { margin:.1rem 0 .35rem; font-size:1.6rem; }
     .card p { margin:.4rem 0 1rem; color:var(--muted); }
-    .stars { font-size:2rem; letter-spacing:.12em; margin:.55rem 0; }
+    .stars { display:flex; gap:.18rem; font-size:2.15rem; margin:.55rem 0; color:#e4a800; }
+    .stars .missing { color:var(--muted); filter:grayscale(1); opacity:.3; }
     .actions { display:flex; flex-wrap:wrap; gap:.6rem; margin-top:1rem; }
     .actions button { flex:1; min-height:48px; border-radius:14px; background:#5965d8; color:white; font-weight:800; }
     .actions .secondary { background:rgba(89,101,216,.13); color:var(--ink); }
+    .actions .quiet { flex-basis:100%; min-height:36px; padding:.25rem; background:transparent; color:var(--muted); text-decoration:underline; }
+    #winModal.last-level .actions { flex-direction:column; flex-wrap:nowrap; }
+    #winModal.last-level .actions button { flex:none; width:100%; }
+    #winModal.last-level #nextButton { order:1; }
+    #winModal.last-level #backHomeWin { order:2; }
+    #winModal.last-level #replayButton,#winModal.last-level #retryButton { order:3; }
+    #lastLevelSummary { padding:.75rem; border-radius:14px; background:rgba(89,101,216,.09); color:var(--ink); font-weight:750; }
     #confirmModal .card { width:min(390px,100%); }
-    #levelGrid { display:grid; grid-template-columns:repeat(2,1fr); gap:.65rem; margin-top:1rem; }
-    .level-tile { min-height:92px; text-align:left; border-radius:16px; padding:.75rem; background:rgba(89,101,216,.1); border:1px solid var(--line); }
-    .level-tile strong { display:block; font-size:1.15rem; }
-    .level-tile span { display:block; margin-top:.28rem; color:var(--muted); font-size:.84rem; }
+    #freeModeBlock { margin-top:1rem; padding:1rem; border:1px solid rgba(89,101,216,.24); border-radius:20px; background:rgba(89,101,216,.07); }
+    #freeModeBlock h2,#levelsHeading { margin:0 0 .25rem; font-size:1.05rem; }
+    #freeModeBlock p { margin:.2rem 0 .75rem; font-size:.9rem; }
+    #levelsHeading { margin-top:1.2rem; }
+    #freeGrid,#levelGrid { display:grid; grid-template-columns:repeat(2,1fr); gap:.65rem; }
+    .free-tile,.level-tile { min-height:92px; text-align:left; border-radius:16px; padding:.5rem; background:rgba(89,101,216,.1); border:1px solid var(--line); }
+    .free-tile { min-height:86px; background:rgba(89,101,216,.16); }
+    .free-tile strong,.level-tile strong { display:block; font-size:clamp(.78rem,3.4vw,1.05rem); letter-spacing:-.02em; white-space:nowrap; }
+    .free-tile span,.level-tile span { display:block; margin-top:.28rem; color:var(--muted); font-size:.84rem; }
+    #levelsModal .actions { position:sticky; bottom:-1.2rem; margin-inline:-1.2rem; padding:.7rem 1.2rem 1.2rem; background:linear-gradient(transparent,var(--bg) 28%); }
+    #levelsModal .actions button { min-width:8rem; }
     .version { margin:1rem 0 0; text-align:center; font-size:.78rem; color:var(--muted); }
+    #homeModal { z-index:30; place-items:stretch; padding:0; background:var(--bg); backdrop-filter:none; overflow:auto; touch-action:pan-y; }
+    .home-card { width:min(520px,100%); min-height:100%; margin:auto; padding:max(.85rem,env(safe-area-inset-top)) max(1rem,env(safe-area-inset-right)) max(.75rem,env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left)); display:flex; flex-direction:column; align-items:stretch; justify-content:center; gap:.55rem; }
+    .home-icon { width:88px; height:88px; align-self:center; border-radius:20px; }
+    .home-title { margin:0 0 .7rem; text-align:center; font-size:clamp(2rem,10vw,3.25rem); line-height:1; letter-spacing:.02em; }
+    .home-title span { display:block; margin-top:.18rem; font-size:.48em; font-weight:750; }
+    .home-action { width:100%; min-height:48px; padding:.65rem 1rem; border-radius:15px; background:rgba(89,101,216,.12); font-weight:800; text-align:left; }
+    .home-action.primary { min-height:58px; background:#5965d8; color:white; text-align:center; font-size:1.05rem; }
+    #homeLevels { display:flex; align-items:center; justify-content:space-between; }
+    .home-action span { color:var(--muted); }
+    .home-action.primary span { color:inherit; }
+    .home-small { align-self:center; min-height:38px; padding:.35rem .65rem; border-radius:11px; background:transparent; color:var(--muted); font-size:.88rem; font-weight:750; }
+    .home-footer { display:flex; align-items:center; justify-content:center; gap:.7rem; }
+    .home-footer .version { margin:0; }
+    #homeLangButton { min-height:38px; border-radius:11px; padding:.35rem .7rem; background:rgba(89,101,216,.11); font-weight:750; }
+    .star-rules { display:grid; gap:.55rem; margin:.8rem 0; }
+    .star-rule-row { display:grid; grid-template-columns:4.7rem 1fr; gap:.6rem; align-items:center; }
+    .star-rule-row strong { letter-spacing:.08em; }
+    @media (max-height:667px) { .home-card { gap:.38rem; } .home-title { margin-bottom:.35rem; font-size:2.25rem; } .home-action { min-height:44px; padding:.52rem .85rem; } .home-action.primary { min-height:52px; } }
+    @media (orientation:landscape) and (max-height:559px) { .home-card { justify-content:flex-start; max-width:560px; } }
     @media (min-width:760px) and (min-height:560px) {
       #app { grid-template-columns:minmax(0,1fr) 250px; grid-template-rows:auto minmax(0,1fr) auto auto; }
       .topbar { grid-column:1 / -1; padding-inline:1rem; }
@@ -93,7 +133,8 @@
       #movesToggle { display:none; }
       #targetCard { width:190px; }
       #historyStrip #targetCard { position:static; width:100%; margin-top:auto; }
-      #levelGrid { grid-template-columns:repeat(4,1fr); }
+      #freeGrid,#levelGrid { grid-template-columns:repeat(4,1fr); }
+      .free-tile strong,.level-tile strong { font-size:.78rem; }
     }
     @media (max-width:520px) {
       .topbar { flex-wrap:wrap; }
@@ -102,6 +143,7 @@
     #app:has(#movePanel.open) #gameArea > #targetCard { width:96px; top:.5rem; padding:.35rem; }
     #app:has(#movePanel.open) #gameArea > #targetCard h2 { margin-bottom:.2rem; font-size:.65rem; }
     @media (max-height:700px) { #gameArea > #targetCard { width:96px; top:.5rem; padding:.35rem; } #gameArea > #targetCard h2 { margin-bottom:.2rem; font-size:.65rem; } .net { gap:1px; } }
+    @media (max-height:700px) { #app:has(#movePanel.open) #newCubeButton { min-height:44px; padding:.3rem .45rem; font-size:.68rem; } }
     @media (orientation:landscape) and (max-height:559px) {
       .topbar,.bottombar { min-height:42px; padding:.2rem .35rem; }
       #historyStrip { min-height:28px; padding:.15rem .5rem; }
@@ -112,26 +154,26 @@
     }
     @media (max-width:374px) {
       .topbar { gap:.25rem; padding-inline:.3rem; }
-      .brand { font-size:.84rem; }
       .level-label,.stat { font-size:.72rem; }
       .small-btn { padding:.3rem .4rem; }
       .bottombar { gap:.2rem; padding-inline:.25rem; }
       .control-btn { font-size:.59rem; }
+      #newCubeButton { min-height:44px; padding:.3rem .45rem; font-size:.68rem; }
     }
     @media (prefers-reduced-motion:reduce) { #hintButton.nudge,#undoButton.hint-wrong { animation:none; } #moveFeedback { transition:none; } }
     @media (prefers-color-scheme:dark) {
       :root { --bg:#1b1c22; --panel:rgba(38,39,48,.9); --ink:#f1f1ec; --muted:#afb0ba; --line:rgba(255,255,255,.12); }
-      .small-btn,.control-btn,.level-tile { background:rgba(130,140,255,.15); }
+      .small-btn,.control-btn,.free-tile,.level-tile { background:rgba(130,140,255,.15); }
     }
   </style>
   <script type="importmap">
-    {"imports":{"three":"./vendor/three.module.min.js?v=0.1.0"}}
+    {"imports":{"three":"./vendor/three.module.min.js?v=0.2.0"}}
   </script>
 </head>
 <body>
   <main id="app">
     <header class="topbar">
-      <span class="brand" id="brand">Tekazu</span>
+      <button id="homeButton" type="button">🏠</button>
       <span id="levelLabel" class="level-label"></span>
       <span id="parLabel" class="stat"></span>
       <span id="capBadge"></span>
@@ -140,9 +182,10 @@
     </header>
     <section id="gameArea" aria-label="Puzzle">
       <canvas id="scene"></canvas>
-      <div id="hint"></div>
+      <div id="hint" role="status" aria-live="polite"></div>
       <div id="moveFeedback" aria-live="polite"><div class="feedback-card"><strong></strong><span class="feedback-copy"><b></b><small></small></span></div></div>
-      <button id="viewReset" type="button" aria-label="Reset view">⌂</button>
+      <button id="newCubeButton" type="button" hidden></button>
+      <button id="viewReset" type="button" aria-label="Reset view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.4-5.5 9.5-5.5 9.5 5.5 9.5 5.5-3.4 5.5-9.5 5.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.6"/></svg></button>
       <aside id="targetCard" hidden><h2 id="targetTitle"></h2><div id="targetNet" class="net"></div></aside>
     </section>
     <aside id="historyStrip"><span id="historyTitle" class="history-title"></span><div id="history"></div></aside>
@@ -157,23 +200,27 @@
     </footer>
   </main>
 
-  <section id="levelsModal" class="modal" hidden><div class="card"><h1 id="levelsTitle"></h1><p id="levelsIntro"></p><div id="levelGrid"></div><p class="version">Tekazu v0.1.0</p><div class="actions"><button id="closeLevels" class="secondary" type="button"></button></div></div></section>
-  <section id="winModal" class="modal" hidden><div class="card"><h1 id="winTitle"></h1><div id="winStars" class="stars"></div><p id="winMoves"></p><p id="shortest"></p><div class="actions"><button id="replayButton" class="secondary" type="button"></button><button id="retryButton" class="secondary" type="button"></button><button id="nextButton" type="button"></button></div></div></section>
-  <section id="confirmModal" class="modal" hidden><div class="card"><p id="confirmText"></p><div class="actions"><button id="confirmCancel" class="secondary" type="button"></button><button id="confirmYes" type="button"></button></div></div></section>
+  <section id="homeModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="homeTitle"><div class="home-card"><img class="home-icon" src="icons/icon-192.png" alt=""><h1 id="homeTitle" class="home-title">Tekazu<span>手数</span></h1><button id="homePrimary" class="home-action primary" type="button"></button><button id="homeLevels" class="home-action" type="button"><b id="homeLevelsLabel"></b><span id="homeStars"></span></button><button id="homeFree" class="home-action" type="button"></button><button id="homeRules" class="home-small" type="button"></button><div class="home-footer"><button id="homeLangButton" type="button"></button><span class="version">Tekazu v0.2.0</span></div></div></section>
+  <section id="levelsModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="levelsTitle" hidden><div class="card"><h1 id="levelsTitle"></h1><div id="freeModeBlock"><h2 id="freeHeading"></h2><p id="freeIntro"></p><div id="freeGrid"></div></div><div id="levelsBlock"><h2 id="levelsHeading"></h2><div id="levelGrid"></div></div><p class="version">Tekazu v0.2.0</p><div class="actions"><button id="homeFromLevels" class="secondary" type="button"></button><button id="closeLevels" class="secondary" type="button"></button></div></div></section>
+  <section id="winModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="winTitle" hidden><div class="card"><h1 id="winTitle"></h1><div id="winStars" class="stars" role="img"></div><p id="winMoves"></p><p id="winReason"></p><p id="shortest"></p><p id="lastLevelSummary" hidden></p><div class="actions"><button id="replayButton" class="secondary" type="button"></button><button id="retryButton" class="secondary" type="button"></button><button id="nextButton" type="button"></button><button id="backHomeWin" class="secondary" type="button" hidden></button><button id="levelsWinButton" class="secondary" type="button" hidden></button></div></div></section>
+  <section id="confirmModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="confirmText" hidden><div class="card"><p id="confirmText"></p><div class="actions"><button id="confirmCancel" class="secondary" type="button"></button><button id="confirmYes" type="button"></button></div></div></section>
+  <section id="starRulesModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="starRulesTitle" hidden><div class="card"><h1 id="starRulesTitle"></h1><p id="starRulesIntro"></p><div class="star-rules"><div class="star-rule-row"><strong>★★★</strong><span id="starRuleThree"></span></div><div class="star-rule-row"><strong>★★</strong><span id="starRuleTwo"></span></div><div class="star-rule-row"><strong>★</strong><span id="starRuleOne"></span></div></div><div class="actions"><button id="starRulesOK" type="button">OK</button></div></div></section>
 
   <script type="module">
     import * as THREE from "three";
-    import { LEVELS, MOVES, ROTATIONS, answerVisible, applyMove, createGame, faceletGeometry, hintFor, solutionFor, starsFor, variantOf } from "./js/cube-core.js?v=0.1.0";
+    import { FREE_MIXES, LEVELS, MOVES, ROTATIONS, answerVisible, applyMove, continueAfterLast, createFreePuzzle, createGame, faceletGeometry, hintFor, nextLevelId, solutionFor, starReason, starsFor, totalStars, variantOf } from "./js/cube-core.js?v=0.2.0";
 
     const TEXT = {
-      en: { level:"Level", par:"3★ in {n}", counterOne:"{n} turn", counterMany:"{n} turns", undo:"Undo", restart:"Restart", levels:"Levels", buttons:"Pad", symbols:"Symbols", hintButton:"Hint", history:"Turns", hint:"Swipe the cube to turn · drag outside to look", solve:"Make each side one colour", patternTarget:"Match the {name} pattern", choose:"Choose a level", close:"Close", clear:"Not played", done:"Solved!", shortest:"Shortest answer", watch:"Watch answer", retry:"Try again", next:"Next", pattern:"Pattern", bonus:"Bonus", solveKind:"Solve", threeHint:"3★ goal: {par}. Try again?", hintOne:"Try turning this outlined part", hintTwo:"Turn the outlined part the way the arrow shows", hintAfter:"Now you try!", thinking:"Thinking…", hintCap:"Hint: max 2★", answerCap:"Answer: max 1★", answerConfirm:"Watch the answer, then try it yourself? (max 1★)", yes:"Watch", cancel:"Not yet", nice:"Nice!", notQuite:"Not quite", undoTry:"Undo to try again", puzzleLabel:"Cube puzzle", resetView:"Reset view" },
-      ja: { level:"レベル", par:"★3は {n}かい", counter:"{n}かい", undo:"もどす", restart:"さいしょ", levels:"レベル", buttons:"ボタン", symbols:"マーク", hintButton:"ヒント", history:"きろく", hint:"マスをなぞって回す・まわりをなぞって見る", solve:"ぜんぶの めんを おなじ いろに しよう", patternTarget:"{name}の もようにしよう", choose:"レベルをえらぶ", close:"とじる", clear:"まだ", done:"できた！", shortest:"いちばん少ない手", watch:"おてほんを見る", retry:"もういちど", next:"つぎへ", pattern:"もよう", bonus:"ボーナス", solveKind:"そろえる", threeHint:"★3は {par}かいで できるよ。もういちど？", hintOne:"わくのついた ところを回してみよう", hintTwo:"わくのついた ところを やじるしのむきに回そう", hintAfter:"こんどは じぶんで やってみよう！", thinking:"かんがえ中…", hintCap:"ヒントあり ★2まで", answerCap:"おてほんあり ★1まで", answerConfirm:"おてほんを見てから じぶんで やってみる？（★1までになるよ）", yes:"見る", cancel:"やめる", nice:"いいね！", notQuite:"おしい！", undoTry:"もどすで やりなおせるよ", puzzleLabel:"パズルキューブ", resetView:"見かたを もどす" },
+      en: { level:"Level", par:"3★ in {n}", counterOne:"{n} turn", counterMany:"{n} turns", undo:"Undo", restart:"Restart", levels:"Levels", buttons:"Pad", symbols:"Symbols", hintButton:"Hint", history:"Turns", swipeHint:"Swipe the cube to turn · drag outside to look", solve:"Make each side one colour", patternTarget:"Match the {name} pattern", choose:"Choose a puzzle", close:"Close", clear:"Not played", done:"Solved!", shortest:"Shortest answer", watch:"Watch answer", retry:"Try again", next:"Next", pattern:"Pattern", bonus:"Bonus", solveKind:"Solve", hintOne:"Try turning this outlined part", hintTwo:"Turn the outlined part the way the arrow shows", hintAfter:"Now you try!", thinking:"Thinking…", hintCap:"Hint: max 2★", answerCap:"Answer: max 1★", answerConfirm:"Watch the answer, then try it yourself? (max 1★)", freeAnswerConfirm:"Watch the answer, then try it yourself?", yes:"Watch", cancel:"Not yet", nice:"Nice!", notQuite:"Not quite", undoTry:"Undo and try again (+1 turn)", puzzleLabel:"Cube puzzle", resetView:"Reset view", free:"Free mode", freeShort:"Free", freeIntro:"Pick a mix and solve it. No stars, just play!", levelsHeading:"Levels", easy:"Easy 3", normal:"Medium 5", hard:"Hard 8", full:"Full mix", noHints:"No hints", fullNoHints:"No hints for a full mix", newCube:"New cube", sameCube:"Same cube again", best:"Best", bestTime:"Best time", fewest:"Fewest", time:"Time", hintsNotSaved:"Hints used, so not saved as a best", home:"Home", playLevel:"Play: Level {n}", keepLevel:"Keep playing: Level {n}", playFree:"Play: Free mode", keepFree:"Keep playing: Free · {mix}", howStars:"⭐ How stars work", starRulesTitle:"How stars work", starRulesIntro:"Fewer turns = more stars. Undo counts too.", starRuleThree:"fewest turns", starRuleTwo:"up to 2 more", starRuleOne:"more than that", perfect:"Fewest turns. Perfect!", extra:"You used {m} {turn}. Do it in {n} for 3 stars!", hint:"Try it without a hint for 3 stars!", hintExtra:"Do it in {n} without a hint for 3 stars!", answer:"Try it without the answer for 3 stars!", answerExtra:"Do it in {n} without the answer for 3 stars!", starsAria:"{n} of 3 stars", lastLevel:"That was the last level!", everyStar:"You got every star!", continueLevel:"Continue: Level {n}", continueFree:"Continue: Free mode", backHome:"Back to Home", ok:"OK" },
+      ja: { level:"レベル", par:"★3は {n}かい", counterOne:"{n}かい", counterMany:"{n}かい", undo:"もどす", restart:"さいしょ", levels:"レベル", buttons:"ボタン", symbols:"マーク", hintButton:"ヒント", history:"きろく", swipeHint:"マスをなぞって回す・まわりをなぞって見る", solve:"ぜんぶの めんを おなじ いろに しよう", patternTarget:"{name}の もようにしよう", choose:"パズルを えらぶ", close:"とじる", clear:"まだ", done:"できた！", shortest:"いちばん少ない手", watch:"おてほんを見る", retry:"もういちど", next:"つぎへ", pattern:"もよう", bonus:"ボーナス", solveKind:"そろえる", hintOne:"わくのついた ところを回してみよう", hintTwo:"わくのついた ところを やじるしのむきに回そう", hintAfter:"こんどは じぶんで やってみよう！", thinking:"かんがえ中…", hintCap:"ヒントあり ★2まで", answerCap:"おてほんあり ★1まで", answerConfirm:"おてほんを見てから じぶんで やってみる？（★1までになるよ）", freeAnswerConfirm:"おてほんを見てから じぶんで やってみる？", yes:"見る", cancel:"やめる", nice:"いいね！", notQuite:"おしい！", undoTry:"もどして もういちど（+1かい）", puzzleLabel:"パズルキューブ", resetView:"見かたを もどす", free:"フリー", freeShort:"フリー", freeIntro:"すきな まぜかたを えらんで そろえよう", levelsHeading:"レベル", easy:"かんたん 3", normal:"ふつう 5", hard:"むずかしい 8", full:"ぜんぶ", noHints:"ヒントなし", fullNoHints:"ぜんぶは ヒントなしだよ", newCube:"あたらしい キューブ", sameCube:"おなじ キューブ", best:"ベスト", bestTime:"いちばん はやい", fewest:"いちばん すくない", time:"じかん", hintsNotSaved:"ヒントを つかったので ベストには のこらないよ", home:"ホーム", playLevel:"あそぶ：レベル {n}", keepLevel:"つづきから：レベル {n}", playFree:"あそぶ：フリー", keepFree:"つづきから：フリー・{mix}", howStars:"★の ルール", starRulesTitle:"★の ルール", starRulesIntro:"まわす かずが すくないほど ★が ふえるよ。もどすも 1かい。", starRuleThree:"いちばん すくない", starRuleTwo:"2かい おおい までなら OK", starRuleOne:"もっと おおい", perfect:"いちばん すくない かずで できたよ！ すごい！", extra:"{m}かい まわしたよ。{n}かいで できたら ★3！", hint:"ヒントなしで できたら ★3！", hintExtra:"ヒントなし・{n}かいで できたら ★3！", answer:"おてほんなしで できたら ★3！", answerExtra:"おてほんなし・{n}かいで できたら ★3！", starsAria:"★3つの うち {n}つ", lastLevel:"さいごの レベルだったよ！", everyStar:"ほしを ぜんぶ あつめたよ！", continueLevel:"つづける：レベル {n}", continueFree:"つづける：フリー", backHome:"ホームに もどる", ok:"OK" },
     };
     const COLORS = { U:0xf4f1ea, D:0xf2c94c, F:0x2f80ed, B:0x27ae60, R:0xe8505b, L:0xf2994a };
     const CSS_COLORS = { U:"#F4F1EA", D:"#F2C94C", F:"#2F80ED", B:"#27AE60", R:"#E8505B", L:"#F2994A" };
     const SYMBOLS = { U:"●", D:"▲", F:"■", B:"◆", R:"★", L:"✚" };
     const STORAGE_KEY = "tekazu-v1";
+    const FREE_STORAGE_KEY = "tekazu-free-v1";
     const LANGUAGE_KEY = "tekazu-lang";
+    const INTRO_STORAGE_KEY = "tekazu-intro-v1";
     const FACE_FRAME = {
       U:{n:[0,1,0],r:[1,0,0],d:[0,0,1]}, R:{n:[1,0,0],r:[0,0,-1],d:[0,-1,0]}, F:{n:[0,0,1],r:[1,0,0],d:[0,-1,0]},
       D:{n:[0,-1,0],r:[1,0,0],d:[0,0,-1]}, L:{n:[-1,0,0],r:[0,0,1],d:[0,-1,0]}, B:{n:[0,0,-1],r:[-1,0,0],d:[0,-1,0]},
@@ -199,6 +246,13 @@
     let yaw = .7;
     let pitch = .48;
     let saved = loadProgress();
+    let freeSaved = loadFreeProgress();
+    let freeCubeHinted = false;
+    let timerElapsed = 0;
+    let timerStarted = false;
+    let timerStopped = false;
+    let timerLast = null;
+    let timerFrame = 0;
     let shownHintTier = 0;
     let shownHint = null;
     let answerConfirmed = false;
@@ -215,6 +269,12 @@
     let toastTimer = 0;
     let feedbackTimer = 0;
     let moveSerial = 0;
+    let introShownThisLoad = false;
+    let starRulesOrigin = "home";
+    let levelsOrigin = "cube";
+    let levelsView = "both";
+    let lastContinueId = null;
+    let focusedModal = null;
 
     const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -245,7 +305,7 @@
     function startHintWorker() {
       if (!("Worker" in window)) return;
       try {
-        hintWorker = new Worker("./js/hint-worker.js?v=0.1.0", { type:"module" });
+        hintWorker = new Worker("./js/hint-worker.js?v=0.2.0", { type:"module" });
         hintWorker.addEventListener("message", ({data})=>{
           const pending=pendingHintRequests.get(data.id); if(!pending)return;
           pendingHintRequests.delete(data.id);
@@ -279,9 +339,58 @@
       catch { return { best:{} }; }
     }
     function saveProgress() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch { /* Storage is optional. */ } }
+    function loadFreeProgress() {
+      try {
+        const parsed=JSON.parse(localStorage.getItem(FREE_STORAGE_KEY));
+        const best={};
+        if(parsed&&typeof parsed==="object"&&parsed.best&&typeof parsed.best==="object"){
+          FREE_MIXES.forEach(({key})=>{const item=parsed.best[key];if(!item||typeof item!=="object")return;const valid={};if(Number.isInteger(item.time)&&item.time>=0)valid.time=item.time;if(Number.isInteger(item.turns)&&item.turns>=1)valid.turns=item.turns;if(Object.keys(valid).length)best[key]=valid});
+        }
+        return {best};
+      } catch { return {best:{}}; }
+    }
+    function saveFreeProgress() { try { localStorage.setItem(FREE_STORAGE_KEY,JSON.stringify(freeSaved)); } catch { /* Storage is optional. */ } }
     function t(key, values={}) { return Object.entries(values).reduce((text,[name,value])=>text.replace(`{${name}}`,value),TEXT[language][key]); }
+    function turnCount(count) { return t(count===1?"counterOne":"counterMany",{n:count}); }
     function notation(move) { return move.replace("'", "′"); }
     function vector(values) { return new THREE.Vector3(...values); }
+    function isFreeMode() { return level.mode==="free"; }
+    function formatTime(milliseconds) {
+      const total=Math.floor(Math.max(0,milliseconds)/1000),seconds=String(total%60).padStart(2,"0"),minutes=Math.floor(total/60);
+      return minutes>=60?`${Math.floor(minutes/60)}:${String(minutes%60).padStart(2,"0")}:${seconds}`:`${minutes}:${seconds}`;
+    }
+    function updateTimerText() { if(isFreeMode()){const value=formatTime(timerElapsed),label=$("parLabel"),aria=`${t("time")}: ${value}`;if(label.textContent!==value)label.textContent=value;if(label.getAttribute("aria-label")!==aria)label.setAttribute("aria-label",aria)} }
+    function timerCanRun() { return isFreeMode()&&timerStarted&&!timerStopped&&document.visibilityState!=="hidden"&&!modalOpen()&&!replaying; }
+    function runTimer(activeSession) {
+      cancelAnimationFrame(timerFrame);
+      function tick(now) {
+        if(activeSession!==session||!isFreeMode()||timerStopped||solvedLock){timerFrame=0;return}
+        if(timerCanRun()){
+          if(timerLast!==null)timerElapsed+=Math.max(0,now-timerLast);
+          timerLast=now;updateTimerText();
+        } else timerLast=null;
+        timerFrame=requestAnimationFrame(tick);
+      }
+      timerFrame=requestAnimationFrame(tick);
+    }
+    function resetTimer(activeSession) { cancelAnimationFrame(timerFrame);timerElapsed=0;timerStarted=false;timerStopped=false;timerLast=null;updateTimerText();if(isFreeMode())runTimer(activeSession); }
+    function startTimer(activeSession) { if(!isFreeMode()||timerStarted||activeSession!==session)return;timerStarted=true;timerLast=performance.now(); }
+    function stopTimer(activeSession) { if(!isFreeMode()||timerStopped||activeSession!==session)return;if(timerCanRun()&&timerLast!==null)timerElapsed+=Math.max(0,performance.now()-timerLast);timerElapsed=Math.floor(Math.max(0,timerElapsed));timerStopped=true;timerLast=null;cancelAnimationFrame(timerFrame);timerFrame=0;updateTimerText(); }
+
+    function saveSolvedResult() {
+      if(isFreeMode()){
+        if(freeCubeHinted)return;
+        const prior=freeSaved.best[level.mix]||{},elapsed=Math.floor(timerElapsed);
+        freeSaved.best[level.mix]={time:Number.isInteger(prior.time)?Math.min(prior.time,elapsed):elapsed,turns:Number.isInteger(prior.turns)?Math.min(prior.turns,game.movesUsed):game.movesUsed};
+        saveFreeProgress();return;
+      }
+      const stars=starsFor(game.movesUsed,level.par,game.starCap);
+      saved.best[level.id]=Math.max(saved.best[level.id]||0,stars);saveProgress();
+    }
+
+    function lockSolved(activeSession) {
+      stopTimer(activeSession);solvedLock=true;saveSolvedResult();
+    }
 
     function textureFor(face) {
       if (symbolTextures[face]) return symbolTextures[face];
@@ -433,13 +542,13 @@
     function showToast(key, params={}, duration=2600) {
       const activeSession=session, token=Symbol("toast"); currentToast={key,params,duration,token};
       clearTimeout(toastTimer); renderToast();
-      toastTimer=window.setTimeout(()=>{if(activeSession===session&&currentToast?.token===token){$("hint").style.opacity="0";currentToast=null}},duration);
+      toastTimer=window.setTimeout(()=>{if(activeSession===session&&currentToast?.token===token){const toast=$("hint");toast.style.opacity="0";toast.replaceChildren();currentToast=null}},duration);
       return token;
     }
 
     function dismissToast(token=null) {
       if(token&&currentToast?.token!==token)return;
-      clearTimeout(toastTimer);currentToast=null;$("hint").style.opacity="0";
+      clearTimeout(toastTimer);currentToast=null;const toast=$("hint");toast.style.opacity="0";toast.replaceChildren();
     }
 
     function renderToast() {
@@ -576,10 +685,11 @@
     function animateMove(move, countMove, duration=150, activeSession=session) {
       return new Promise((resolve) => {
         if(activeSession!==session){resolve(false);return;}
-        const hintedContext=countMove&&shownHintTier>=1&&shownHintTier<=2&&shownHint?.exact
-          ? {before:game.state,beforeDistance:shownHint.distance,beforeStateKey:shownHint.stateKey}
+        const hintedContext=countMove&&shownHintTier>=1&&shownHintTier<=2&&(shownHint?.exact||isFreeMode())
+          ? {before:game.state,beforeDistance:shownHint.distance,beforeStateKey:shownHint.stateKey,exact:shownHint.exact}
           : null;
         const thisMoveSerial=countMove?++moveSerial:moveSerial;
+        if(countMove)startTimer(activeSession);
         if(countMove){$("undoButton").classList.remove("hint-wrong");clearHintVisuals(true)}
         animating=true;
         const {axis,parts,direction}=animationParts(move);
@@ -591,7 +701,7 @@
           pivot.quaternion.setFromAxisAngle(axis,direction*Math.PI/2*eased); render();
           if (raw<1) { requestAnimationFrame(frame); return; }
           if (countMove) game.turn(move); else replayState=applyMove(replayState,move);
-          if(countMove && game.isSolved()) solvedLock=true;
+          if(countMove && game.isSolved())lockSolved(activeSession);
           buildCube(countMove ? game.state : replayState);
           animating=false; updateUI(); resolve(true);
           if(countMove&&hintedContext&&!solvedLock)judgeHintedTurn(hintedContext,game.state,thisMoveSerial);
@@ -638,7 +748,7 @@
       const began=performance.now();
       const completed=await new Promise((resolve)=>{ function frame(now){ if(activeSession!==session){resolve(false);return;} const raw=Math.min(1,(now-began)/150),eased=1-Math.pow(1-raw,3); pivot.quaternion.setFromAxisAngle(axis,direction*Math.PI/2*eased); render(); if(raw<1) requestAnimationFrame(frame); else resolve(true); } requestAnimationFrame(frame); });
       if(!completed||activeSession!==session)return;
-      game.undo(); if(game.undoCount>=3&&!game.hintTier)$("hintButton").classList.add("nudge"); solvedLock=game.isSolved(); buildCube(); animating=false; updateUI(); if(solvedLock)window.setTimeout(()=>{if(activeSession===session)showWin();},170);
+      game.undo(); if(level.hints!==false&&game.undoCount>=3&&!game.hintTier)$("hintButton").classList.add("nudge"); if(game.isSolved())lockSolved(activeSession);buildCube(); animating=false; updateUI(); if(solvedLock)window.setTimeout(()=>{if(activeSession===session)showWin();},170);
     }
 
     function randomVariant() {
@@ -647,39 +757,91 @@
       lastVariant=k; return k;
     }
 
-    function startLevel(index) {
-      session+=1; clearTimeout(hintNudgeTimer); clearHintVisuals(true); levelIndex=index; level=variantOf(LEVELS[index],randomVariant()); game=createGame(level); animating=false; queuedMove=null; replaying=false; solvedLock=false; gesture=null; answerConfirmed=false;
+    function claimStarIntro() {
+      if(introShownThisLoad)return false;
+      try { if(localStorage.getItem(INTRO_STORAGE_KEY))return false;localStorage.setItem(INTRO_STORAGE_KEY,"1"); }
+      catch { /* The per-load flag still prevents a repeat when storage is blocked. */ }
+      introShownThisLoad=true;return true;
+    }
+    function startCubePrompts() {
+      if(modalOpen())return;
+      clearTimeout(hintNudgeTimer);const activeSession=session;
+      if(level.hints!==false&&!game.hintTier)hintNudgeTimer=window.setTimeout(()=>{if(activeSession===session&&!modalOpen()&&!solvedLock&&!game.hintTier)$('hintButton').classList.add('nudge')},60000);
+      if(game.movesUsed===0)showToast("swipeHint",{},5000);
+    }
+    function openStarRules(origin="home") {
+      starRulesOrigin=origin;clearTimeout(hintNudgeTimer);dismissToast();
+      $("homeModal").hidden=true;$("levelsModal").hidden=true;$("winModal").hidden=true;$("confirmModal").hidden=true;$("starRulesModal").hidden=false;gesture=null;updateUI();
+    }
+    function closeStarRules() {
+      $("starRulesModal").hidden=true;
+      if(starRulesOrigin==="home")$("homeModal").hidden=false;
+      else startCubePrompts();
+      updateUI();
+    }
+    function startPuzzle(nextLevel,{show=true}={}) {
+      session+=1; cancelAnimationFrame(timerFrame); clearTimeout(hintNudgeTimer); clearHintVisuals(true); level=nextLevel; game=createGame(level); animating=false; queuedMove=null; replaying=false; solvedLock=false; gesture=null; answerConfirmed=false;
       moveSerial+=1;hintComputing=false; hintRequestId+=1; replayState=[];clearTimeout(toastTimer);clearTimeout(feedbackTimer);currentToast=null;
       $("undoButton").classList.remove("hint-wrong");$("moveFeedback").classList.remove("show");
-      $("hintButton").classList.remove("nudge"); const activeSession=session; hintNudgeTimer=window.setTimeout(()=>{if(activeSession===session&&!solvedLock&&!game.hintTier)$("hintButton").classList.add("nudge")},60000);
-      $("levelsModal").hidden=true; $("winModal").hidden=true; $("confirmModal").hidden=true; buildCube(); buildTarget(); buildMoveButtons(); updateUI(); showToast("hint",{},5000);
+      $("hintButton").classList.remove("nudge","no-hints"); const activeSession=session;
+      $("levelsModal").hidden=true; $("winModal").hidden=true; $("confirmModal").hidden=true;$("starRulesModal").hidden=true;$("homeModal").hidden=show;
+      resetTimer(activeSession); buildCube(); buildTarget(); buildMoveButtons(); updateUI();
+      if(show){if(!isFreeMode()&&claimStarIntro())openStarRules("cube");else startCubePrompts()}
+    }
+    function startLevel(index,options) {
+      levelIndex=index;freeCubeHinted=false;startPuzzle(variantOf(LEVELS[index],randomVariant()),options);
+    }
+    function startFree(key) {
+      levelIndex=null;freeCubeHinted=false;startPuzzle(createFreePuzzle(key));
+    }
+    function restartCurrent() {
+      if(isFreeMode())startPuzzle(level);else startLevel(levelIndex);
     }
     function interactionLocked(){return modalOpen()||replaying||animating||solvedLock;}
+    function updateHome() {
+      const inProgress=game.movesUsed>0&&!solvedLock;
+      if(inProgress)$("homePrimary").textContent=isFreeMode()?t("keepFree",{mix:t(level.mix)}):t("keepLevel",{n:level.id});
+      else {const next=nextLevelId(saved.best);$("homePrimary").textContent=next===null?t("playFree"):t("playLevel",{n:next})}
+      $("homeLevelsLabel").textContent=t("levels");$("homeStars").textContent=`⭐ ${totalStars(saved.best)} / 30`;
+      $("homeFree").textContent=t("free");$("homeRules").textContent=t("howStars");$("homeLangButton").textContent=language==="ja"?"EN":"日本語";
+    }
+    function updateModalFocus() {
+      const modal=[$("homeModal"),$("levelsModal"),$("winModal"),$("confirmModal"),$("starRulesModal")].find((item)=>!item.hidden),modalId=modal?.id||null;
+      if(modalId===focusedModal)return;
+      focusedModal=modalId;if(!modal)return;
+      const target=modalId==="homeModal"?$("homePrimary"):modalId==="levelsModal"?$("closeLevels"):modalId==="starRulesModal"?$("starRulesOK"):modalId==="confirmModal"?$("confirmCancel"):modal.querySelector(".actions button:not([hidden]):not(.secondary):not(.quiet)");
+      requestAnimationFrame(()=>{if(focusedModal===modalId&&!modal.hidden)target?.focus({preventScroll:true})});
+    }
     function updateUI() {
-      $("brand").textContent=language==="ja"?"手数":"Tekazu";
       document.documentElement.lang=language;
-      $("gameArea").setAttribute("aria-label",t("puzzleLabel"));$("viewReset").setAttribute("aria-label",t("resetView"));
-      $("levelLabel").textContent=`${t("level")} ${level.id}`;
-      $("parLabel").textContent=t("par",{n:level.par});
-      const cap=$("capBadge"); cap.style.display=game.starCap<3?"inline":"none"; cap.textContent=game.starCap===1?t("answerCap"):t("hintCap");
-      $("movesLabel").textContent=language==="ja"?t("counter",{n:game.movesUsed}):t(game.movesUsed===1?"counterOne":"counterMany",{n:game.movesUsed});
+      $("app").inert=modalOpen();
+      $("gameArea").setAttribute("aria-label",t("puzzleLabel"));$("viewReset").setAttribute("aria-label",t("resetView"));$("homeButton").setAttribute("aria-label",t("home"));
+      $("levelLabel").textContent=isFreeMode()?(language==="ja"?`${t("freeShort")}・${t(level.mix)}`:`${t("freeShort")} · ${t(level.mix)}`):`${t("level")} ${level.id}`;
+      const par=$("parLabel");par.classList.toggle("timer",isFreeMode());if(isFreeMode()){par.setAttribute("role","timer");updateTimerText()}else{par.removeAttribute("role");par.textContent=t("par",{n:level.par});par.setAttribute("aria-label",par.textContent)}
+      const cap=$("capBadge"); cap.style.display=!isFreeMode()&&game.starCap<3?"inline":"none"; cap.textContent=game.starCap===1?t("answerCap"):t("hintCap");
+      $("movesLabel").textContent=turnCount(game.movesUsed);
       $("langButton").textContent=language==="ja"?"EN":"日本語";
       $("undoButton").querySelector("span").textContent=t("undo"); $("undoButton").disabled=!game.canUndo || interactionLocked();
       $("restartButton").querySelector("span").textContent=t("restart"); $("restartButton").disabled=interactionLocked();
-      $("hintButton").querySelector("span").textContent=t("hintButton"); $("hintButton").disabled=interactionLocked()||hintComputing;
+      $("hintButton").querySelector("span").textContent=t("hintButton"); $("hintButton").disabled=interactionLocked()||hintComputing;$("hintButton").classList.toggle("no-hints",isFreeMode()&&!level.hints);
       $("levelsButton").disabled=interactionLocked();
       $("levelsButton").querySelector("span").textContent=t("levels"); $("movesToggle").querySelector("span").textContent=t("buttons"); $("symbolsToggle").querySelector("span").textContent=t("symbols");
-      $("langButton").disabled=interactionLocked(); $("movesToggle").disabled=interactionLocked(); $("symbolsToggle").disabled=interactionLocked(); $("viewReset").disabled=interactionLocked();
+      $("langButton").disabled=interactionLocked(); $("movesToggle").disabled=interactionLocked(); $("symbolsToggle").disabled=interactionLocked(); $("viewReset").disabled=interactionLocked();$("homeButton").disabled=interactionLocked();
+      const newCube=$("newCubeButton");newCube.hidden=!isFreeMode();newCube.textContent=t("newCube");newCube.disabled=interactionLocked();newCube.setAttribute("aria-label",t("newCube"));
       ["undoButton","restartButton","hintButton","levelsButton","movesToggle","symbolsToggle"].forEach((id)=>$(id).setAttribute("aria-label",$(id).textContent.trim()));
+      if(isFreeMode()&&!level.hints)$("hintButton").setAttribute("aria-label",`${t("hintButton")}: ${t("noHints")}`);
       $("historyTitle").textContent=t("history");
       $("targetTitle").textContent=level.kind==="pattern"?t("patternTarget",{name:level.patternName[language]}):t("solve");
       $("history").innerHTML=game.history.map((move)=>`<span>${notation(move)}</span>`).join("");
       $("historyStrip").scrollLeft=$("historyStrip").scrollWidth;
-      $("levelsTitle").textContent=t("choose"); $("levelsIntro").textContent=""; $("closeLevels").textContent=t("close");
+      $("levelsTitle").textContent=t("choose"); $("freeHeading").textContent=t("free");$("freeIntro").textContent=t("freeIntro");$("levelsHeading").textContent=t("levelsHeading"); $("closeLevels").textContent=t("close");$("homeFromLevels").textContent=t("home");
+      $("starRulesTitle").textContent=t("starRulesTitle");$("starRulesIntro").textContent=t("starRulesIntro");$("starRuleThree").textContent=t("starRuleThree");$("starRuleTwo").textContent=t("starRuleTwo");$("starRuleOne").textContent=t("starRuleOne");$("starRulesOK").textContent=t("ok");
+      updateHome();
       buildMoveButtons(); buildTarget();
-      buildLevelGrid();
-      if(!$("confirmModal").hidden){$("confirmText").textContent=t("answerConfirm");$("confirmCancel").textContent=t("cancel");$("confirmYes").textContent=t("yes")}
+      buildFreeGrid();buildLevelGrid();
+      if(!$("confirmModal").hidden){$("confirmText").textContent=t(isFreeMode()?"freeAnswerConfirm":"answerConfirm");$("confirmCancel").textContent=t("cancel");$("confirmYes").textContent=t("yes")}
       renderToast();
+      updateModalFocus();
     }
     function buildTarget() {
       const card=$("targetCard"); card.hidden=level.kind==="solve"&&!wideLayout();
@@ -708,17 +870,58 @@
       const grid=$("levelGrid"); grid.innerHTML="";
       LEVELS.forEach((item,index)=>{const button=document.createElement("button");button.type="button";button.className="level-tile";const best=saved.best[item.id]||0;const kind=item.kind==="pattern"?`${item.patternName[language]} ${t("pattern")}`:t("solveKind");const bonus=item.bonus?` · ${t("bonus")}`:"";const detail=`${kind}${bonus} · ${t("par",{n:item.par})}`;button.innerHTML=`<strong>${t("level")} ${item.id}</strong><span>${detail} · ${best?"⭐".repeat(best):t("clear")}</span>`;button.addEventListener("click",()=>startLevel(index));grid.appendChild(button)});
     }
+    function freeBestText(key) {
+      const best=freeSaved.best[key];if(!best)return t("clear");const parts=[];
+      if(Number.isInteger(best.time))parts.push(formatTime(best.time));
+      if(Number.isInteger(best.turns))parts.push(turnCount(best.turns));
+      return `${t("best")}: ${parts.join(" · ")}`;
+    }
+    function buildFreeGrid() {
+      const grid=$("freeGrid");grid.innerHTML="";
+      FREE_MIXES.forEach((mix)=>{const button=document.createElement("button"),name=document.createElement("strong"),detail=document.createElement("span");button.type="button";button.className="free-tile";name.textContent=t(mix.key);detail.textContent=`${freeBestText(mix.key)}${mix.hints?"":` · ${t("noHints")}`}`;button.append(name,detail);button.setAttribute("aria-label",`${t("free")} ${t(mix.key)}. ${detail.textContent}`);button.addEventListener("click",()=>startFree(mix.key));grid.appendChild(button)});
+    }
+    function freeBestLine() {
+      const best=freeSaved.best[level.mix];if(!best)return t("clear");const parts=[];
+      if(Number.isInteger(best.time))parts.push(`${t("bestTime")}: ${formatTime(best.time)}`);
+      if(Number.isInteger(best.turns))parts.push(`${t("fewest")}: ${turnCount(best.turns)}`);
+      return parts.join(" · ");
+    }
+    function renderAttemptStars(stars) {
+      const row=$("winStars");row.replaceChildren();
+      for(let index=0;index<3;index+=1){const star=document.createElement("span");star.textContent="★";star.classList.toggle("missing",index>=stars);row.appendChild(star)}
+      row.setAttribute("aria-label",t("starsAria",{n:stars}));
+    }
     function showWin() {
       if (!solvedLock || !game.isSolved() || replaying) return;
       $("levelsModal").hidden=true; $("confirmModal").hidden=true;
       clearTimeout(hintNudgeTimer); $("hintButton").classList.remove("nudge"); clearHintVisuals(true);
-      const stars=starsFor(game.movesUsed,level.par,game.starCap); saved.best[level.id]=Math.max(saved.best[level.id]||0,stars); saveProgress();
-      $("winTitle").textContent=t("done"); $("winStars").textContent="⭐".repeat(stars);
-      $("winMoves").textContent=language==="ja"?t("counter",{n:game.movesUsed}):t(game.movesUsed===1?"counterOne":"counterMany",{n:game.movesUsed});
-      const earnedThree=answerVisible(saved.best[level.id]||0);
-      const capLine=game.starCap<3?` · ${game.starCap===1?t("answerCap"):t("hintCap")}`:"";
-      $("shortest").textContent=(earnedThree?`${t("shortest")}: ${solutionFor(level).map(notation).join(" ")}`:t("threeHint",{par:level.par}))+capLine;
-      $("replayButton").hidden=!earnedThree; $("replayButton").textContent=t("watch"); $("retryButton").textContent=t("retry"); $("nextButton").textContent=t("next"); $("winModal").hidden=false; buildLevelGrid(); updateUI();
+      $("homeModal").hidden=true;$("starRulesModal").hidden=true;
+      $("lastLevelSummary").hidden=true;$("backHomeWin").hidden=true;$("winReason").hidden=true;
+      $("replayButton").className="secondary";$("retryButton").className="secondary";$("nextButton").className="";
+      $("winModal").classList.toggle("last-level",!isFreeMode()&&level.id===LEVELS.at(-1).id);
+      if(isFreeMode()){
+        $("winTitle").textContent=t("done");$("winStars").hidden=true;$("winMoves").hidden=false;$("shortest").hidden=false;
+        const turns=turnCount(game.movesUsed);
+        $("winMoves").textContent=`${formatTime(timerElapsed)} · ${turns}`;$("shortest").textContent=freeCubeHinted?t("hintsNotSaved"):freeBestLine();
+        $("replayButton").hidden=true;$("retryButton").hidden=false;$("nextButton").hidden=false;$("retryButton").textContent=t("sameCube");$("nextButton").textContent=t("newCube");$("levelsWinButton").hidden=false;$("levelsWinButton").textContent=t("levels");$("winModal").hidden=false;buildFreeGrid();updateUI();return;
+      }
+      const stars=starsFor(game.movesUsed,level.par,game.starCap);
+      $("winTitle").textContent=t("done"); $("winStars").hidden=false;renderAttemptStars(stars);
+      const reason=starReason(game.movesUsed,level.par,game.hintTier),reasonValues={m:game.movesUsed,n:level.par,turn:game.movesUsed===1?"turn":"turns"};
+      $("winMoves").hidden=reason==="extra";$("winMoves").textContent=turnCount(game.movesUsed);$("winReason").hidden=false;$("winReason").textContent=t(reason,reasonValues);
+      $("shortest").hidden=stars!==3;$("shortest").textContent=stars===3?`${t("shortest")}: ${solutionFor(level).map(notation).join(" ")}`:"";
+      $("levelsWinButton").hidden=true;$("replayButton").textContent=t("watch");$("retryButton").textContent=t("retry");$("nextButton").textContent=t("next");
+      if(level.id===LEVELS.at(-1).id){
+        lastContinueId=continueAfterLast(saved.best);const total=totalStars(saved.best),summary=$("lastLevelSummary");summary.replaceChildren(document.createTextNode(t("lastLevel")),document.createElement("br"),document.createTextNode(total===30?t("everyStar"):`⭐ ${total} / 30`));summary.hidden=false;
+        $("nextButton").textContent=lastContinueId===null?t("continueFree"):t("continueLevel",{n:lastContinueId});$("nextButton").hidden=false;
+        $("backHomeWin").hidden=false;$("backHomeWin").textContent=t("backHome");
+        if(stars===3){$("replayButton").hidden=false;$("replayButton").className="quiet";$("retryButton").hidden=true}
+        else {$("replayButton").hidden=true;$("retryButton").hidden=lastContinueId===level.id;$("retryButton").className="quiet"}
+      } else {
+        $("replayButton").hidden=!answerVisible(saved.best[level.id]||0);$("retryButton").hidden=false;$("nextButton").hidden=false;
+        if(stars<3){$("retryButton").className="";$("nextButton").className="secondary"}else{$("retryButton").className="secondary";$("nextButton").className=""}
+      }
+      $("winModal").hidden=false; buildLevelGrid(); updateUI();
     }
     let replayState=[];
     async function replaySolution() {
@@ -735,7 +938,7 @@
     }
 
     function markHintUsed(tier) {
-      game.useHint(tier); clearTimeout(hintNudgeTimer); $("hintButton").classList.remove("nudge"); updateUI();
+      game.useHint(tier);if(isFreeMode())freeCubeHinted=true; clearTimeout(hintNudgeTimer); $("hintButton").classList.remove("nudge"); updateUI();
     }
 
     async function playHintPath() {
@@ -771,9 +974,9 @@
       const activeSession=session,stateKey=after.join("");
       try {
         const response=await judgeInWorker(context.before,after,context.beforeDistance,context.beforeStateKey,activeSession,stateKey);
-        if(activeSession!==session||serial!==moveSerial||stateKey!==game.state.join("")||solvedLock)return;
+        if(activeSession!==session||serial!==moveSerial||stateKey!==game.state.join("")||solvedLock||modalOpen())return;
         if(response.judgement==="right")showMoveFeedback("right");
-        if(response.judgement==="wrong"){$("undoButton").classList.add("hint-wrong");showMoveFeedback("wrong")}
+        if(response.judgement==="wrong"&&context.exact!==false){$("undoButton").classList.add("hint-wrong");showMoveFeedback("wrong")}
       } catch { /* No feedback is safer than guessing. */ }
     }
 
@@ -792,34 +995,69 @@
     async function requestHint() {
       if(replaying||animating||solvedLock||modalOpen()||hintComputing)return;
       const now=performance.now();if(now-lastHintPress<350)return;lastHintPress=now;
+      if(isFreeMode()&&!level.hints){showToast("fullNoHints");return}
       if(shownHintTier>=3){playHintPath();return}
       if(!shownHint){const computeSession=session,computeSerial=moveSerial,hint=await computeHint();if(!hint||computeSession!==session||computeSerial!==moveSerial||interactionLocked())return;shownHint=hint}
       if(shownHintTier===0){const orbitSession=session,orbitSerial=moveSerial;if(!await orbitForHint(shownHint.layer)||orbitSession!==session||orbitSerial!==moveSerial||interactionLocked())return;shownHintTier=1;markHintUsed(1);showLayerHint(shownHint.layer);showToast("hintOne");return}
       if(shownHintTier===1){const orbitSession=session,orbitSerial=moveSerial;if(!await orbitForHint(shownHint.layer)||orbitSession!==session||orbitSerial!==moveSerial||interactionLocked())return;shownHintTier=2;markHintUsed(2);showLayerHint(shownHint.layer,true,shownHint.move);showToast("hintTwo",{move:shownHint.move});return}
       if(answerConfirmed){playHintPath();return}
-      $("confirmText").textContent=t("answerConfirm"); $("confirmCancel").textContent=t("cancel"); $("confirmYes").textContent=t("yes"); $("confirmModal").hidden=false;
+      $("confirmText").textContent=t(isFreeMode()?"freeAnswerConfirm":"answerConfirm"); $("confirmCancel").textContent=t("cancel"); $("confirmYes").textContent=t("yes"); $("confirmModal").hidden=false;
       gesture=null;updateUI();
     }
 
-    function modalOpen(){return !$("levelsModal").hidden||!$("winModal").hidden||!$("confirmModal").hidden;}
+    function modalOpen(){return !$("homeModal").hidden||!$("levelsModal").hidden||!$("winModal").hidden||!$("confirmModal").hidden||!$("starRulesModal").hidden;}
+    function showHome() {
+      clearTimeout(hintNudgeTimer);$("hintButton").classList.remove("nudge");dismissToast();gesture=null;
+      $("levelsModal").hidden=true;$("winModal").hidden=true;$("confirmModal").hidden=true;$("starRulesModal").hidden=true;$("homeModal").hidden=false;updateUI();
+    }
+    function openLevels(view="both",origin=null) {
+      levelsOrigin=origin||(!$("homeModal").hidden?"home":!$("winModal").hidden?"win":"cube");levelsView=view;
+      clearTimeout(hintNudgeTimer);dismissToast();$("homeModal").hidden=true;$("winModal").hidden=true;$("confirmModal").hidden=true;$("starRulesModal").hidden=true;
+      $("freeModeBlock").hidden=view==="levels";$("levelsBlock").hidden=view==="free";$("homeFromLevels").hidden=levelsOrigin==="home";
+      $("levelsModal").hidden=false;$("levelsModal").querySelector(".card").scrollTop=0;gesture=null;buildFreeGrid();buildLevelGrid();updateUI();
+    }
+    function closeLevels() {
+      $("levelsModal").hidden=true;
+      if(levelsOrigin==="home")$("homeModal").hidden=false;
+      else if(levelsOrigin==="win")showWin();
+      else startCubePrompts();
+      updateUI();
+    }
+    function useHomePrimary() {
+      if(game.movesUsed>0&&!solvedLock){$("homeModal").hidden=true;startCubePrompts();updateUI();return}
+      const next=nextLevelId(saved.best);if(next===null)openLevels("free","home");else startLevel(LEVELS.findIndex(({id})=>id===next));
+    }
+    function toggleLanguage() { language=language==="ja"?"en":"ja";saveLanguage();updateUI();buildTarget(); }
 
     $("undoButton").addEventListener("click",undo);
     $("hintButton").addEventListener("click",requestHint);
-    $("restartButton").addEventListener("click",()=>{if(!interactionLocked())startLevel(levelIndex)});
-    $("levelsButton").addEventListener("click",()=>{if(!interactionLocked()){$("levelsModal").hidden=false;gesture=null;buildLevelGrid();updateUI()}});
-    $("closeLevels").addEventListener("click",()=>{$("levelsModal").hidden=true;updateUI()});
+    $("restartButton").addEventListener("click",()=>{if(!interactionLocked())restartCurrent()});
+    $("newCubeButton").addEventListener("click",()=>{if(!interactionLocked()&&isFreeMode())startFree(level.mix)});
+    $("levelsButton").addEventListener("click",()=>{if(!interactionLocked())openLevels()});
+    $("closeLevels").addEventListener("click",closeLevels);
+    $("homeFromLevels").addEventListener("click",showHome);
+    $("homeButton").addEventListener("click",()=>{if(!interactionLocked())showHome()});
+    $("homePrimary").addEventListener("click",useHomePrimary);
+    $("homeLevels").addEventListener("click",()=>openLevels("levels","home"));
+    $("homeFree").addEventListener("click",()=>openLevels("free","home"));
+    $("homeRules").addEventListener("click",()=>openStarRules("home"));
+    $("starRulesOK").addEventListener("click",closeStarRules);
     $("confirmCancel").addEventListener("click",()=>{$("confirmModal").hidden=true;updateUI()});
     $("confirmYes").addEventListener("click",()=>{answerConfirmed=true;$("confirmModal").hidden=true;updateUI();playHintPath()});
-    $("langButton").addEventListener("click",()=>{if(interactionLocked())return;language=language==="ja"?"en":"ja";saveLanguage();updateUI();buildTarget()});
+    $("langButton").addEventListener("click",()=>{if(!interactionLocked())toggleLanguage()});
+    $("homeLangButton").addEventListener("click",toggleLanguage);
     $("movesToggle").addEventListener("click",()=>{if(interactionLocked())return;const open=$("movePanel").classList.toggle("open");$("movesToggle").setAttribute("aria-pressed",String(open));resize()});
     $("symbolsToggle").addEventListener("click",()=>{if(interactionLocked())return;symbolsOn=!symbolsOn;$("symbolsToggle").setAttribute("aria-pressed",String(symbolsOn));updateStickerMaterials();buildMoveButtons()});
     $("viewReset").addEventListener("click",()=>{if(!interactionLocked())resetView()}); $("replayButton").addEventListener("click",replaySolution);
-    $("retryButton").addEventListener("click",()=>startLevel(levelIndex));
-    $("nextButton").addEventListener("click",()=>startLevel((levelIndex+1)%LEVELS.length));
+    $("retryButton").addEventListener("click",()=>{if(isFreeMode())restartCurrent();else startLevel(levelIndex)});
+    $("nextButton").addEventListener("click",()=>{if(isFreeMode())startFree(level.mix);else if(level.id===LEVELS.at(-1).id){if(lastContinueId===null)openLevels("free","win");else startLevel(LEVELS.findIndex(({id})=>id===lastContinueId))}else startLevel((levelIndex+1)%LEVELS.length)});
+    $("backHomeWin").addEventListener("click",showHome);
+    $("levelsWinButton").addEventListener("click",()=>openLevels());
+    document.addEventListener("visibilitychange",()=>{timerLast=null});
     window.addEventListener("keydown",(event)=>{if(modalOpen()||event.repeat||event.metaKey||event.ctrlKey||event.altKey)return;const face=event.key.toUpperCase();if(!"URFDLBMES".includes(face))return;event.preventDefault();requestMove(event.shiftKey?`${face}'`:face)});
 
     matchMedia("(min-width:760px) and (min-height:560px)").addEventListener("change",()=>{const wide=wideLayout();$("movePanel").classList.toggle("open",wide);$("movesToggle").setAttribute("aria-pressed",String(wide));placeTargetCard()});
-    buildMoveButtons(); placeTargetCard(); startLevel(0); resetView();
+    buildMoveButtons(); placeTargetCard(); startLevel(0,{show:false}); resetView();
     if(location.protocol!=="file:"&&"serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js",{scope:"./"}).catch(()=>{});
   </script>
 </body>
