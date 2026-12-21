@@ -44,6 +44,11 @@ For every release, update the version together in all literal `?v=` asset URLs, 
 
 ## Change Log
 
+### v0.3.1 — 2026-12-21
+
+- Next now follows the level screen order, regardless of stars already earned
+- Improved the Japanese answer-button line break
+
 ### v0.3.0 — 2026-12-19
 
 - Expanded the game to 25 levels in five open chapters

@@ -1,15 +1,15 @@
 // Offline app shell: each release installs one complete, immutable cache.
 const PREFIX = 'tekazu-';
-const CACHE = 'tekazu-v0.3.0';
-const RELEASE_LABEL = 'Tekazu v0.3.0';
+const CACHE = 'tekazu-v0.3.1';
+const RELEASE_LABEL = 'Tekazu v0.3.1';
 const ASSETS = [
   './',
   './index.html',
-  './js/cube-core.js?v=0.3.0',
-  './js/hint-worker.js?v=0.3.0',
-  './js/progress.js?v=0.3.0',
-  './vendor/three.module.min.js?v=0.3.0',
-  './manifest.webmanifest?v=0.3.0',
+  './js/cube-core.js?v=0.3.1',
+  './js/hint-worker.js?v=0.3.1',
+  './js/progress.js?v=0.3.1',
+  './vendor/three.module.min.js?v=0.3.1',
+  './manifest.webmanifest?v=0.3.1',
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',

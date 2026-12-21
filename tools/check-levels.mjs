@@ -193,9 +193,14 @@ for(const [name,best,next,continuation,total] of helperCases){
   check(totalStars(best)===total,`${name}: totalStars was ${totalStars(best)}, expected ${total}`);
 }
 check(levelNumber(6)===19&&levelNumber(10)===LEVELS.length,"Permanent IDs are not mapped to screen numbers");
-check(nextAfterLevel(1,{2:3})===11,"Next did not skip the played level after the current one");
-check(nextAfterLevel(1,Object.fromEntries(LEVELS.slice(1).map(({id})=>[id,1])))===2,"Next did not fall back to the next screen position");
-console.log(`  ${helperCases.length} progress cases plus screen numbering and Next order checked`);
+for(let index=0;index<LEVELS.length-1;index+=1)check(nextAfterLevel(LEVELS[index].id)===LEVELS[index+1].id,`Next after screen position ${index+1} was not position ${index+2}`);
+const walked=[LEVELS[0].id];
+while(walked.length<LEVELS.length)walked.push(nextAfterLevel(walked.at(-1)));
+check(walked.every((id,index)=>id===LEVELS[index].id),"Walking from level 1 did not visit all 25 levels in screen order");
+check(nextAfterLevel.length===1,"nextAfterLevel still declares a stars argument");
+check(nextAfterLevel(LEVELS[0].id,{[LEVELS[1].id]:3})===LEVELS[1].id,"Stars affected the next level");
+check(nextAfterLevel("unknown")===LEVELS[0].id,"Unknown level ID did not return the first level");
+console.log(`  ${helperCases.length} progress cases plus screen numbering and star-independent Next order checked`);
 
 console.log("\nPROGRESS STORAGE MIGRATION");
 class MemoryStorage{
@@ -469,13 +474,14 @@ if(textBlocks){
 check(index.includes('en:["First turns","Middle layers","Patterns","Think three ahead","Longer journeys"]'),"English CHAPTER_NAMES changed or is incomplete");
 check(index.includes('ja:["最初の一手","真ん中を回そう","もようを作ろう","三手先を読もう","長い道のり"]'),"Japanese CHAPTER_NAMES changed or is incomplete");
 check(index.includes('clockwise:"時計回り"')&&index.includes('counterclockwise:"反時計回り"'),"Japanese turn directions are missing");
+check(index.includes('watch:"お手本を\\u200B見る"'),"Japanese watch text does not break before 見る");
 check(index.includes('suggested:"おすすめ"')&&index.includes('aria-current","step"'),"Suggested level is not announced");
 check(/id="clueLine" aria-live="polite"/.test(index),"Clue line is not an aria-live polite region");
 check(index.includes('t(move.endsWith("\'")?"counterclockwise":"clockwise")'),"Move-button aria labels do not use localized directions");
 check(index.includes('#targetCard { position:absolute; left:.65rem; top:4.6rem; width:150px;'),"Tall-phone target card does not clear a two-line hint");
 check(index.includes('#app:has(#movePanel.open) #gameArea:has(> #targetCard:not([hidden])) #hint { left:7rem;')&&index.includes('@media (max-height:700px) { #gameArea:has(> #targetCard:not([hidden])) #hint { left:7rem;'),"Hint offset is not limited to compact target-card layouts");
 check(/@media \(max-width:759px\) \{[\s\S]*?\.move-btn \{[^}]*white-space:nowrap;[^}]*\}[\s\S]*?\.move-btn\.marked \{[^}]*inset 0 0 0 4px #fff;[^}]*\}[\s\S]*?\.move-btn \.clue-mark \{[^}]*width:\.8rem;/.test(index),"Phone move buttons lack compact one-line marked styling");
-check(index.includes('function refreshWinProgress()')&&index.includes('nextWinId=nextAfterLevel(level.id,saved.best)')&&index.includes('lastContinueId=continueAfterLast(saved.best)'),"Win progress targets are not recomputed together");
+check(index.includes('function refreshWinProgress()')&&(index.match(/nextWinId=nextAfterLevel\(level\.id\)/g)||[]).length===2&&!index.includes('nextAfterLevel(level.id,saved.best)')&&index.includes('lastContinueId=continueAfterLast(saved.best)'),"Win progress targets are not recomputed together or Next still receives stars");
 check(index.includes('if(!$("winModal").hidden)refreshWinProgress()'),"Storage events do not refresh an open win screen");
 check(index.includes('else{saved=progressStore.refresh();refreshWinProgress();if(level.id===LEVELS.at(-1).id)'),"Next does not refresh progress before choosing its target");
 const baseRows=['.topbar { grid-row:1; }','#levelGuidance { grid-row:2; }','#gameArea { grid-row:3; }','#historyStrip { grid-row:4; }','#movePanel { grid-row:5; }','.bottombar { grid-row:6; }'];

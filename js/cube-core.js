@@ -190,11 +190,10 @@ export function continueAfterLast(best) {
   return LEVELS.find(({ id }) => savedStars(best, id) < 3)?.id ?? null;
 }
 
-export function nextAfterLevel(id, best) {
+export function nextAfterLevel(id) {
   const index = LEVELS.findIndex((level) => level.id === id);
-  if (index < 0) return nextLevelId(best);
-  const unplayed = LEVELS.slice(index + 1).find((level) => savedStars(best, level.id) === 0);
-  return unplayed?.id ?? LEVELS[(index + 1) % LEVELS.length].id;
+  if (index < 0) return LEVELS[0].id;
+  return LEVELS[(index + 1) % LEVELS.length].id;
 }
 
 export function starReason(movesUsed, par, hintTier) {
@@ -212,7 +211,7 @@ export function answerVisible(best) {
   return best >= 3;
 }
 
-export const VERSION = "0.3.0";
+export const VERSION = "0.3.1";
 
 const levelSpecs = [
   { id:1, chapter:1, kind:"solve", scramble:["U"] },
