@@ -44,6 +44,10 @@ For every release, update the version together in all literal `?v=` asset URLs, 
 
 ## Change Log
 
+### v0.4.0 — 2026-12-26
+
+- Free mode now tracks separate best times and fewest turns for solves with hints.
+
 ### v0.3.1 — 2026-12-21
 
 - Next now follows the level screen order, regardless of stars already earned

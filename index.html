@@ -8,7 +8,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="icon" sizes="192x192" href="icons/icon-192.png">
-  <link rel="manifest" href="manifest.webmanifest?v=0.3.1">
+  <link rel="manifest" href="manifest.webmanifest?v=0.4.0">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Tekazu">
@@ -107,7 +107,7 @@
     #freeModeBlock h2,#levelsHeading { margin:0 0 .25rem; font-size:1.05rem; }
     #freeModeBlock p { margin:.2rem 0 .75rem; font-size:.9rem; }
     #levelsHeading { margin-top:1.2rem; }
-    #freeGrid { display:grid; grid-template-columns:repeat(2,1fr); gap:.65rem; }
+    #freeGrid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; }
     #levelGrid { display:grid; gap:.8rem; }
     .chapter { display:grid; gap:.35rem; }
     .chapter-heading { display:flex; justify-content:space-between; gap:.5rem; align-items:baseline; margin:0; font-size:.91rem; }
@@ -120,7 +120,7 @@
     .level-tile .tile-stars { display:block; margin-top:.1rem; color:#d39b00; font-size:.65rem; letter-spacing:-.08em; white-space:nowrap; }
     .free-tile { min-height:86px; background:rgba(89,101,216,.16); }
     .free-tile strong { display:block; font-size:clamp(.78rem,3.4vw,1.05rem); letter-spacing:-.02em; white-space:nowrap; }
-    .free-tile span { display:block; margin-top:.28rem; color:var(--muted); font-size:.84rem; }
+    .free-tile span { display:block; margin-top:.28rem; color:var(--muted); font-size:.84rem; overflow-wrap:anywhere; }
     #levelsModal .actions { position:sticky; bottom:-1.2rem; margin-inline:-1.2rem; padding:.7rem 1.2rem 1.2rem; background:linear-gradient(transparent,var(--bg) 28%); }
     #levelsModal .actions button { min-width:8rem; }
     .version { margin:1rem 0 0; text-align:center; font-size:.78rem; color:var(--muted); }
@@ -157,7 +157,7 @@
       #movesToggle { display:none; }
       #targetCard { width:190px; }
       #historyStrip #targetCard { position:static; width:100%; margin-top:auto; }
-      #freeGrid { grid-template-columns:repeat(4,1fr); }
+      #freeGrid { grid-template-columns:repeat(4,minmax(0,1fr)); }
       .chapter-row { gap:.65rem; }
       .level-tile { min-height:82px; }
       .free-tile strong { font-size:.78rem; }
@@ -213,7 +213,7 @@
     @media (max-height:700px) { #gameArea:has(> #targetCard:not([hidden])) #hint { left:7rem; right:.6rem; transform:none; max-width:none; } }
   </style>
   <script type="importmap">
-    {"imports":{"three":"./vendor/three.module.min.js?v=0.3.1"}}
+    {"imports":{"three":"./vendor/three.module.min.js?v=0.4.0"}}
   </script>
 </head>
 <body>
@@ -247,20 +247,21 @@
     </footer>
   </main>
 
-  <section id="homeModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="homeTitle"><div class="home-card"><img class="home-icon" src="icons/icon-192.png" alt=""><h1 id="homeTitle" class="home-title">Tekazu<span>手数</span></h1><p id="returningNote" hidden></p><button id="homePrimary" class="home-action primary" type="button"></button><button id="homeLevels" class="home-action" type="button"><b id="homeLevelsLabel"></b><span id="homeStars"></span></button><button id="homeFree" class="home-action" type="button"></button><button id="homeRules" class="home-small" type="button"></button><div class="home-footer"><button id="homeLangButton" type="button"></button><span class="version">Tekazu v0.3.1</span></div></div></section>
-  <section id="levelsModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="levelsTitle" hidden><div class="card"><h1 id="levelsTitle"></h1><div id="freeModeBlock"><h2 id="freeHeading"></h2><p id="freeIntro"></p><div id="freeGrid"></div></div><div id="levelsBlock"><h2 id="levelsHeading"></h2><div id="levelGrid"></div></div><p class="version">Tekazu v0.3.1</p><div class="actions"><button id="homeFromLevels" class="secondary" type="button"></button><button id="closeLevels" class="secondary" type="button"></button></div></div></section>
+  <section id="homeModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="homeTitle"><div class="home-card"><img class="home-icon" src="icons/icon-192.png" alt=""><h1 id="homeTitle" class="home-title">Tekazu<span>手数</span></h1><p id="returningNote" hidden></p><button id="homePrimary" class="home-action primary" type="button"></button><button id="homeLevels" class="home-action" type="button"><b id="homeLevelsLabel"></b><span id="homeStars"></span></button><button id="homeFree" class="home-action" type="button"></button><button id="homeRules" class="home-small" type="button"></button><div class="home-footer"><button id="homeLangButton" type="button"></button><span class="version">Tekazu v0.4.0</span></div></div></section>
+  <section id="levelsModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="levelsTitle" hidden><div class="card"><h1 id="levelsTitle"></h1><div id="freeModeBlock"><h2 id="freeHeading"></h2><p id="freeIntro"></p><div id="freeGrid"></div></div><div id="levelsBlock"><h2 id="levelsHeading"></h2><div id="levelGrid"></div></div><p class="version">Tekazu v0.4.0</p><div class="actions"><button id="homeFromLevels" class="secondary" type="button"></button><button id="closeLevels" class="secondary" type="button"></button></div></div></section>
   <section id="winModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="winTitle" hidden><div class="card"><h1 id="winTitle"></h1><div id="winStars" class="stars" role="img"></div><p id="winMoves"></p><p id="winReason"></p><p id="shortest"></p><p id="chapterLesson" hidden></p><p id="lastLevelSummary" hidden></p><div class="actions"><button id="replayButton" class="secondary" type="button"></button><button id="retryButton" class="secondary" type="button"></button><button id="nextButton" type="button"></button><button id="backHomeWin" class="secondary" type="button" hidden></button><button id="levelsWinButton" class="secondary" type="button" hidden></button></div></div></section>
   <section id="confirmModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="confirmText" hidden><div class="card"><p id="confirmText"></p><div class="actions"><button id="confirmCancel" class="secondary" type="button"></button><button id="confirmYes" type="button"></button></div></div></section>
   <section id="starRulesModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="starRulesTitle" hidden><div class="card"><h1 id="starRulesTitle"></h1><p id="starRulesIntro"></p><div class="star-rules"><div class="star-rule-row"><strong>★★★</strong><span id="starRuleThree"></span></div><div class="star-rule-row"><strong>★★</strong><span id="starRuleTwo"></span></div><div class="star-rule-row"><strong>★</strong><span id="starRuleOne"></span></div></div><div class="actions"><button id="starRulesOK" type="button">OK</button></div></div></section>
 
   <script type="module">
     import * as THREE from "three";
-    import { FREE_MIXES, LEVELS, MOVES, ROTATIONS, answerVisible, applyMove, continueAfterLast, createFreePuzzle, createGame, faceletGeometry, hintFor, levelNumber, nextAfterLevel, nextLevelId, solutionFor, starReason, starsFor, totalStars, variantOf } from "./js/cube-core.js?v=0.3.1";
-    import { createProgressStore, isProgressStorageEvent, safeLocalStorage } from "./js/progress.js?v=0.3.1";
+    import { FREE_MIXES, LEVELS, MOVES, ROTATIONS, answerVisible, applyMove, continueAfterLast, createFreePuzzle, createGame, faceletGeometry, hintFor, levelNumber, nextAfterLevel, nextLevelId, solutionFor, starReason, starsFor, totalStars, variantOf } from "./js/cube-core.js?v=0.4.0";
+    import { createProgressStore, isProgressStorageEvent, safeLocalStorage } from "./js/progress.js?v=0.4.0";
+    import { createFreeProgressStore, isFreeProgressStorageEvent } from "./js/free-progress.js?v=0.4.0";
 
     const TEXT = {
-      en: { level:"Level", par:"3★ in {n}", counterOne:"{n} turn", counterMany:"{n} turns", undo:"Undo", restart:"Restart", levels:"Levels", buttons:"Pad", symbols:"Symbols", hintButton:"Hint", history:"Turns", swipeHint:"Swipe the cube to turn · drag outside to look", solve:"Make each side one colour", patternTarget:"Match the {name} pattern", choose:"Choose a puzzle", close:"Close", clear:"Not played", done:"Solved!", shortest:"Shortest answer", watch:"Watch answer", retry:"Try again", next:"Next", pattern:"Pattern", bonus:"Bonus", challenge:"Challenge", solveKind:"Solve", hintOne:"Try turning this outlined part", hintTwo:"Turn the outlined part the way the arrow shows", hintAfter:"Now you try!", thinking:"Thinking…", hintCap:"Hint: max 2★", answerCap:"Answer: max 1★", answerConfirm:"Watch the answer, then try it yourself? (max 1★)", freeAnswerConfirm:"Watch the answer, then try it yourself?", yes:"Watch", cancel:"Not yet", nice:"Nice!", notQuite:"Not quite", undoTry:"Undo and try again (+1 turn)", puzzleLabel:"Cube puzzle", resetView:"Reset view", free:"Free mode", freeShort:"Free", freeIntro:"Pick a mix and solve it. No stars, just play!", levelsHeading:"Levels", easy:"Easy 3", normal:"Medium 5", hard:"Hard 8", full:"Full mix", noHints:"No hints", fullNoHints:"No hints for a full mix", newCube:"New cube", sameCube:"Same cube again", best:"Best", bestTime:"Best time", fewest:"Fewest", time:"Time", hintsNotSaved:"Hints used, so not saved as a best", home:"Home", playLevel:"Play: Level {n}", keepLevel:"Keep playing: Level {n}", playFree:"Play: Free mode", keepFree:"Keep playing: Free · {mix}", howStars:"⭐ How stars work", starRulesTitle:"How stars work", starRulesIntro:"Fewer turns = more stars. Undo counts too.", starRuleThree:"fewest turns", starRuleTwo:"up to 2 more", starRuleOne:"more than that", perfect:"Fewest turns. Perfect!", extra:"You used {m} {turn}. Do it in {n} for 3 stars!", hint:"Try it without a hint for 3 stars!", hintExtra:"Do it in {n} without a hint for 3 stars!", answer:"Try it without the answer for 3 stars!", answerExtra:"Do it in {n} without the answer for 3 stars!", starsAria:"{n} of 3 stars", lastLevel:"That was the last level!", everyStar:"You got every star!", continueLevel:"Continue: Level {n}", continueFree:"Continue: Free mode", backHome:"Back to Home", onlyLayers:"Turn only the {n} marked layers", unmarkedTurn:"You turned an unmarked layer. Undo is the short way back.", marked:"marked", suggested:"Suggested", clockwise:"clockwise", counterclockwise:"counterclockwise", returningNote:"New levels! Your stars are all still here.", solvedGoal:"Make each side one colour", lesson1:"Changing the order can change the result.", lesson2:"A middle turn moves the centres too.", lesson3:"Turning the same layer twice makes neat patterns.", lesson4:"Try thinking backwards from the last turn.", lesson5:"Split a long problem into short parts.", ok:"OK" },
-      ja: { level:"レベル", par:"{n}手で★3", counterOne:"{n}手", counterMany:"{n}手", undo:"もどす", restart:"最初から", levels:"レベル", buttons:"ボタン", symbols:"マーク", hintButton:"ヒント", history:"手の記録", swipeHint:"キューブをなぞって回す・外側をなぞって見る向きを変える", solve:"全部の面の色をそろえよう", patternTarget:"{name}もようを作ろう", choose:"パズルを選ぶ", close:"とじる", clear:"未プレイ", done:"完成！", shortest:"お手本（最少手数）", watch:"お手本を\u200B見る", retry:"もう一度", next:"次へ", pattern:"もよう", bonus:"ボーナス", challenge:"チャレンジ", solveKind:"色そろえ", hintOne:"わくの部分を回してみよう", hintTwo:"わくの部分を矢印の向きに回そう", hintAfter:"次は自分でやってみよう！", thinking:"考え中…", hintCap:"ヒントあり：★2まで", answerCap:"お手本あり：★1まで", answerConfirm:"お手本を見てから、自分でやってみる？（★は1つまで）", freeAnswerConfirm:"お手本を見てから、自分でやってみる？", yes:"見る", cancel:"やめる", nice:"いいね！", notQuite:"おしい！", undoTry:"もどしてもう一度（+1手）", puzzleLabel:"キューブパズル", resetView:"見る向きをもどす", free:"フリーモード", freeShort:"フリー", freeIntro:"まぜ方を選んでそろえよう。★はなし、自由に遊ぼう！", levelsHeading:"レベル", easy:"初級3手", normal:"中級5手", hard:"上級8手", full:"最上級", noHints:"ヒントなし", fullNoHints:"最上級はヒントなしだよ", newCube:"新しい\u200B問題", sameCube:"もう一度", best:"ベスト", bestTime:"ベストタイム", fewest:"最少手数", time:"タイム", hintsNotSaved:"ヒントを使ったので、ベストには残らないよ", home:"ホーム", playLevel:"レベル{n}で遊ぶ", keepLevel:"レベル{n}の続き", playFree:"フリーモードで遊ぶ", keepFree:"フリー・{mix}の続き", howStars:"★のルール", starRulesTitle:"★のルール", starRulesIntro:"手数が少ないほど、★が多くもらえるよ。もどすのも1手。", starRuleThree:"最少手数", starRuleTwo:"最少＋2手まで", starRuleOne:"それより多い", perfect:"最少手数だよ。すごい！", extra:"{m}手で完成。{n}手なら★3！", hint:"ヒントなしなら★3！", hintExtra:"ヒントなし・{n}手なら★3！", answer:"お手本なしなら★3！", answerExtra:"お手本なし・{n}手なら★3！", starsAria:"星3つのうち{n}つ", lastLevel:"最後のレベルをクリアしたよ！", everyStar:"★を全部集めたよ！", continueLevel:"レベル{n}へ進む", continueFree:"フリーモードへ進む", backHome:"ホームにもどる", onlyLayers:"回すのは印の{n}か所だけ", unmarkedTurn:"印のないところを回したよ。元にもどすと近道だよ。", marked:"印のところ", suggested:"おすすめ", clockwise:"時計回り", counterclockwise:"反時計回り", returningNote:"新しいレベルがふえたよ。★はそのまま残っているよ。", solvedGoal:"各面を1色にそろえよう", lesson1:"順番を変えると、結果が変わることがあるよ。", lesson2:"真ん中を回すと、面の中心も動くよ。", lesson3:"同じところを2回回すと、きれいなもようができるよ。", lesson4:"最後の1手から、もどりながら考えてみよう。", lesson5:"長い問題は、短く分けて考えよう。", ok:"OK" },
+      en: { level:"Level", par:"3★ in {n}", counterOne:"{n} turn", counterMany:"{n} turns", undo:"Undo", restart:"Restart", levels:"Levels", buttons:"Pad", symbols:"Symbols", hintButton:"Hint", history:"Turns", swipeHint:"Swipe the cube to turn · drag outside to look", solve:"Make each side one colour", patternTarget:"Match the {name} pattern", choose:"Choose a puzzle", close:"Close", clear:"Not played", done:"Solved!", shortest:"Shortest answer", watch:"Watch answer", retry:"Try again", next:"Next", pattern:"Pattern", bonus:"Bonus", challenge:"Challenge", solveKind:"Solve", hintOne:"Try turning this outlined part", hintTwo:"Turn the outlined part the way the arrow shows", hintAfter:"Now you try!", thinking:"Thinking…", hintCap:"Hint: max 2★", answerCap:"Answer: max 1★", answerConfirm:"Watch the answer, then try it yourself? (max 1★)", freeAnswerConfirm:"Watch the answer, then try it yourself?", yes:"Watch", cancel:"Not yet", nice:"Nice!", notQuite:"Not quite", undoTry:"Undo and try again (+1 turn)", puzzleLabel:"Cube puzzle", resetView:"Reset view", free:"Free mode", freeShort:"Free", freeIntro:"Pick a mix and solve it. No stars, just play!", levelsHeading:"Levels", easy:"Easy 3", normal:"Medium 5", hard:"Hard 8", full:"Full mix", noHints:"No hints", fullNoHints:"No hints for a full mix", newCube:"New cube", sameCube:"Same cube again", best:"Best", bestTime:"Best time", fewest:"Fewest", time:"Time", hintedBestUpdated:"New best with hints!", hintedBest:"Best with hints: {scores}", hintedTile:"With hints: {scores}", home:"Home", playLevel:"Play: Level {n}", keepLevel:"Keep playing: Level {n}", playFree:"Play: Free mode", keepFree:"Keep playing: Free · {mix}", howStars:"⭐ How stars work", starRulesTitle:"How stars work", starRulesIntro:"Fewer turns = more stars. Undo counts too.", starRuleThree:"fewest turns", starRuleTwo:"up to 2 more", starRuleOne:"more than that", perfect:"Fewest turns. Perfect!", extra:"You used {m} {turn}. Do it in {n} for 3 stars!", hint:"Try it without a hint for 3 stars!", hintExtra:"Do it in {n} without a hint for 3 stars!", answer:"Try it without the answer for 3 stars!", answerExtra:"Do it in {n} without the answer for 3 stars!", starsAria:"{n} of 3 stars", lastLevel:"That was the last level!", everyStar:"You got every star!", continueLevel:"Continue: Level {n}", continueFree:"Continue: Free mode", backHome:"Back to Home", onlyLayers:"Turn only the {n} marked layers", unmarkedTurn:"You turned an unmarked layer. Undo is the short way back.", marked:"marked", suggested:"Suggested", clockwise:"clockwise", counterclockwise:"counterclockwise", returningNote:"New levels! Your stars are all still here.", solvedGoal:"Make each side one colour", lesson1:"Changing the order can change the result.", lesson2:"A middle turn moves the centres too.", lesson3:"Turning the same layer twice makes neat patterns.", lesson4:"Try thinking backwards from the last turn.", lesson5:"Split a long problem into short parts.", ok:"OK" },
+      ja: { level:"レベル", par:"{n}手で★3", counterOne:"{n}手", counterMany:"{n}手", undo:"もどす", restart:"最初から", levels:"レベル", buttons:"ボタン", symbols:"マーク", hintButton:"ヒント", history:"手の記録", swipeHint:"キューブをなぞって回す・外側をなぞって見る向きを変える", solve:"全部の面の色をそろえよう", patternTarget:"{name}もようを作ろう", choose:"パズルを選ぶ", close:"とじる", clear:"未プレイ", done:"完成！", shortest:"お手本（最少手数）", watch:"お手本を\u200B見る", retry:"もう一度", next:"次へ", pattern:"もよう", bonus:"ボーナス", challenge:"チャレンジ", solveKind:"色そろえ", hintOne:"わくの部分を回してみよう", hintTwo:"わくの部分を矢印の向きに回そう", hintAfter:"次は自分でやってみよう！", thinking:"考え中…", hintCap:"ヒントあり：★2まで", answerCap:"お手本あり：★1まで", answerConfirm:"お手本を見てから、自分でやってみる？（★は1つまで）", freeAnswerConfirm:"お手本を見てから、自分でやってみる？", yes:"見る", cancel:"やめる", nice:"いいね！", notQuite:"おしい！", undoTry:"もどしてもう一度（+1手）", puzzleLabel:"キューブパズル", resetView:"見る向きをもどす", free:"フリーモード", freeShort:"フリー", freeIntro:"まぜ方を選んでそろえよう。★はなし、自由に遊ぼう！", levelsHeading:"レベル", easy:"初級3手", normal:"中級5手", hard:"上級8手", full:"最上級", noHints:"ヒントなし", fullNoHints:"最上級はヒントなしだよ", newCube:"新しい\u200B問題", sameCube:"もう一度", best:"ベスト", bestTime:"ベストタイム", fewest:"最少手数", time:"タイム", hintedBestUpdated:"ヒントありのベスト更新！", hintedBest:"ヒントありのベスト：{scores}", hintedTile:"ヒントあり：{scores}", home:"ホーム", playLevel:"レベル{n}で遊ぶ", keepLevel:"レベル{n}の続き", playFree:"フリーモードで遊ぶ", keepFree:"フリー・{mix}の続き", howStars:"★のルール", starRulesTitle:"★のルール", starRulesIntro:"手数が少ないほど、★が多くもらえるよ。もどすのも1手。", starRuleThree:"最少手数", starRuleTwo:"最少＋2手まで", starRuleOne:"それより多い", perfect:"最少手数だよ。すごい！", extra:"{m}手で完成。{n}手なら★3！", hint:"ヒントなしなら★3！", hintExtra:"ヒントなし・{n}手なら★3！", answer:"お手本なしなら★3！", answerExtra:"お手本なし・{n}手なら★3！", starsAria:"星3つのうち{n}つ", lastLevel:"最後のレベルをクリアしたよ！", everyStar:"★を全部集めたよ！", continueLevel:"レベル{n}へ進む", continueFree:"フリーモードへ進む", backHome:"ホームにもどる", onlyLayers:"回すのは印の{n}か所だけ", unmarkedTurn:"印のないところを回したよ。元にもどすと近道だよ。", marked:"印のところ", suggested:"おすすめ", clockwise:"時計回り", counterclockwise:"反時計回り", returningNote:"新しいレベルがふえたよ。★はそのまま残っているよ。", solvedGoal:"各面を1色にそろえよう", lesson1:"順番を変えると、結果が変わることがあるよ。", lesson2:"真ん中を回すと、面の中心も動くよ。", lesson3:"同じところを2回回すと、きれいなもようができるよ。", lesson4:"最後の1手から、もどりながら考えてみよう。", lesson5:"長い問題は、短く分けて考えよう。", ok:"OK" },
     };
     const COLORS = { U:0xf4f1ea, D:0xf2c94c, F:0x2f80ed, B:0x27ae60, R:0xe8505b, L:0xf2994a };
     const CSS_COLORS = { U:"#F4F1EA", D:"#F2C94C", F:"#2F80ED", B:"#27AE60", R:"#E8505B", L:"#F2994A" };
@@ -269,7 +270,6 @@
       en:["First turns","Middle layers","Patterns","Think three ahead","Longer journeys"],
       ja:["最初の一手","真ん中を回そう","もようを作ろう","三手先を読もう","長い道のり"],
     };
-    const FREE_STORAGE_KEY = "tekazu-free-v1";
     const LANGUAGE_KEY = "tekazu-lang";
     const INTRO_STORAGE_KEY = "tekazu-intro-v1";
     const FACE_FRAME = {
@@ -298,8 +298,9 @@
     let pitch = .48;
     const progressStore = createProgressStore(safeLocalStorage());
     let saved = progressStore.value;
-    let freeSaved = loadFreeProgress();
+    const freeProgressStore = createFreeProgressStore(safeLocalStorage());
     let freeCubeHinted = false;
+    let improvedHintedBest = false;
     let timerElapsed = 0;
     let timerStarted = false;
     let timerStopped = false;
@@ -361,7 +362,7 @@
     function startHintWorker() {
       if (!("Worker" in window)) return;
       try {
-        hintWorker = new Worker("./js/hint-worker.js?v=0.3.1", { type:"module" });
+        hintWorker = new Worker("./js/hint-worker.js?v=0.4.0", { type:"module" });
         hintWorker.addEventListener("message", ({data})=>{
           const pending=pendingHintRequests.get(data.id); if(!pending)return;
           pendingHintRequests.delete(data.id);
@@ -384,17 +385,6 @@
     }
     function saveLanguage() { try { localStorage.setItem(LANGUAGE_KEY,language); } catch { /* Storage is optional. */ } }
     function saveProgress() { saved=progressStore.save(saved); }
-    function loadFreeProgress() {
-      try {
-        const parsed=JSON.parse(localStorage.getItem(FREE_STORAGE_KEY));
-        const best={};
-        if(parsed&&typeof parsed==="object"&&parsed.best&&typeof parsed.best==="object"){
-          FREE_MIXES.forEach(({key})=>{const item=parsed.best[key];if(!item||typeof item!=="object")return;const valid={};if(Number.isInteger(item.time)&&item.time>=0)valid.time=item.time;if(Number.isInteger(item.turns)&&item.turns>=1)valid.turns=item.turns;if(Object.keys(valid).length)best[key]=valid});
-        }
-        return {best};
-      } catch { return {best:{}}; }
-    }
-    function saveFreeProgress() { try { localStorage.setItem(FREE_STORAGE_KEY,JSON.stringify(freeSaved)); } catch { /* Storage is optional. */ } }
     function t(key, values={}) { return Object.entries(values).reduce((text,[name,value])=>text.replace(`{${name}}`,value),TEXT[language][key]); }
     function levelName(id) { const number=levelNumber(id);return language==="ja"?`${t("level")}${number}`:`${t("level")} ${number}`; }
     function turnCount(count) { return t(count===1?"counterOne":"counterMany",{n:count}); }
@@ -425,10 +415,9 @@
 
     function saveSolvedResult() {
       if(isFreeMode()){
-        if(freeCubeHinted)return;
-        const prior=freeSaved.best[level.mix]||{},elapsed=Math.floor(timerElapsed);
-        freeSaved.best[level.mix]={time:Number.isInteger(prior.time)?Math.min(prior.time,elapsed):elapsed,turns:Number.isInteger(prior.turns)?Math.min(prior.turns,game.movesUsed):game.movesUsed};
-        saveFreeProgress();return;
+        const improved=freeProgressStore.save(level.mix,freeCubeHinted,{time:timerElapsed,turns:game.movesUsed});
+        improvedHintedBest=freeCubeHinted&&improved;
+        return;
       }
       saved=progressStore.refresh();
       const stars=starsFor(game.movesUsed,level.par,game.starCap),chapterLevels=LEVELS.filter((item)=>item.chapter===level.chapter);
@@ -438,6 +427,7 @@
     }
 
     function lockSolved(activeSession) {
+      if(activeSession!==session||solvedLock)return;
       stopTimer(activeSession);solvedLock=true;saveSolvedResult();
     }
 
@@ -951,21 +941,50 @@
         section.append(heading,row);grid.appendChild(section);
       }
     }
-    function freeBestText(key) {
-      const best=freeSaved.best[key];if(!best)return t("clear");const parts=[];
+    function freeBestValues(best,separator) {
+      const parts=[];
       if(Number.isInteger(best.time))parts.push(formatTime(best.time));
       if(Number.isInteger(best.turns))parts.push(turnCount(best.turns));
-      return `${t("best")}: ${parts.join(" · ")}`;
+      return parts.join(separator);
+    }
+    function freeBestText(key) {
+      const best=freeProgressStore.unhinted[key];
+      return best?`${t("best")}: ${freeBestValues(best," · ")}`:t("clear");
+    }
+    function hintedBestText(key,best) {
+      return t(key,{scores:freeBestValues(best,language==="ja"?"・":" · ")});
     }
     function buildFreeGrid() {
       const grid=$("freeGrid");grid.innerHTML="";
-      FREE_MIXES.forEach((mix)=>{const button=document.createElement("button"),name=document.createElement("strong"),detail=document.createElement("span");button.type="button";button.className="free-tile";name.textContent=t(mix.key);detail.textContent=`${freeBestText(mix.key)}${mix.hints?"":` · ${t("noHints")}`}`;button.append(name,detail);button.setAttribute("aria-label",`${t("free")} ${t(mix.key)}. ${detail.textContent}`);button.addEventListener("click",()=>startFree(mix.key));grid.appendChild(button)});
+      for(const mix of FREE_MIXES){
+        const button=document.createElement("button"),name=document.createElement("strong"),detail=document.createElement("span");
+        button.type="button";button.className="free-tile";name.textContent=t(mix.key);
+        detail.textContent=`${freeBestText(mix.key)}${mix.hints?"":` · ${t("noHints")}`}`;
+        button.append(name,detail);
+        let label=`${t("free")} ${t(mix.key)}. ${detail.textContent}`;
+        const best=freeProgressStore.hinted[mix.key];
+        if(best){
+          const hintedDetail=document.createElement("span"),text=hintedBestText("hintedTile",best);
+          hintedDetail.textContent=`💡${text}`;
+          button.append(hintedDetail);
+          label+=`. ${text}`;
+        }
+        button.setAttribute("aria-label",label);
+        button.addEventListener("click",()=>startFree(mix.key));
+        grid.appendChild(button);
+      }
     }
     function freeBestLine() {
-      const best=freeSaved.best[level.mix];if(!best)return t("clear");const parts=[];
+      const best=freeProgressStore.unhinted[level.mix];if(!best)return t("clear");const parts=[];
       if(Number.isInteger(best.time))parts.push(`${t("bestTime")}: ${formatTime(best.time)}`);
       if(Number.isInteger(best.turns))parts.push(`${t("fewest")}: ${turnCount(best.turns)}`);
       return parts.join(" · ");
+    }
+    function refreshFreeWinProgress() {
+      const best=freeProgressStore.hinted[level.mix];
+      $("winReason").hidden=!improvedHintedBest;
+      if(improvedHintedBest)$("winReason").textContent=t("hintedBestUpdated");
+      $("shortest").textContent=freeCubeHinted&&best?hintedBestText("hintedBest",best):freeBestLine();
     }
     function renderAttemptStars(stars) {
       const row=$("winStars");row.replaceChildren();
@@ -994,7 +1013,7 @@
       if(isFreeMode()){
         $("winTitle").textContent=t("done");$("winStars").hidden=true;$("winMoves").hidden=false;$("shortest").hidden=false;
         const turns=turnCount(game.movesUsed);
-        $("winMoves").textContent=`${formatTime(timerElapsed)} · ${turns}`;$("shortest").textContent=freeCubeHinted?t("hintsNotSaved"):freeBestLine();
+        $("winMoves").textContent=`${formatTime(timerElapsed)} · ${turns}`;refreshFreeWinProgress();
         $("replayButton").hidden=true;$("retryButton").hidden=false;$("nextButton").hidden=false;$("retryButton").textContent=t("sameCube");$("nextButton").textContent=t("newCube");$("levelsWinButton").hidden=false;$("levelsWinButton").textContent=t("levels");$("winModal").hidden=false;buildFreeGrid();updateUI();return;
       }
       const stars=starsFor(game.movesUsed,level.par,game.starCap);
@@ -1103,6 +1122,7 @@
     }
     function openLevels(view="both",origin=null) {
       saved=progressStore.refresh();
+      freeProgressStore.refresh();
       levelsOrigin=origin||(!$("homeModal").hidden?"home":!$("winModal").hidden?"win":"cube");levelsView=view;
       clearTimeout(hintNudgeTimer);dismissToast();$("homeModal").hidden=true;$("winModal").hidden=true;$("confirmModal").hidden=true;$("starRulesModal").hidden=true;
       $("freeModeBlock").hidden=view==="levels";$("levelsBlock").hidden=view==="free";$("homeFromLevels").hidden=levelsOrigin==="home";
@@ -1148,6 +1168,12 @@
     $("levelsWinButton").addEventListener("click",()=>openLevels());
     document.addEventListener("visibilitychange",()=>{timerLast=null});
     window.addEventListener("storage",(event)=>{if(!isProgressStorageEvent(event.key))return;saved=progressStore.refresh();if(!$("levelsModal").hidden)buildLevelGrid();if(!$("winModal").hidden)refreshWinProgress();updateHome()});
+    window.addEventListener("storage",(event)=>{
+      if(!isFreeProgressStorageEvent(event.key))return;
+      freeProgressStore.refresh();
+      if(!$("levelsModal").hidden)buildFreeGrid();
+      if(!$("winModal").hidden&&isFreeMode())refreshFreeWinProgress();
+    });
     window.addEventListener("keydown",(event)=>{if(modalOpen()||event.repeat||event.metaKey||event.ctrlKey||event.altKey)return;const face=event.key.toUpperCase();if(!"URFDLBMES".includes(face))return;event.preventDefault();requestMove(event.shiftKey?`${face}'`:face)});
 
     matchMedia("(min-width:760px) and (min-height:560px)").addEventListener("change",()=>{const wide=wideLayout();$("movePanel").classList.toggle("open",wide);$("movesToggle").setAttribute("aria-pressed",String(wide));placeTargetCard()});

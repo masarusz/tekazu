@@ -211,7 +211,7 @@ export function answerVisible(best) {
   return best >= 3;
 }
 
-export const VERSION = "0.3.1";
+export const VERSION = "0.4.0";
 
 const levelSpecs = [
   { id:1, chapter:1, kind:"solve", scramble:["U"] },

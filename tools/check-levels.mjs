@@ -7,6 +7,7 @@ import {
   levelNumber, nextAfterLevel, nextLevelId, optimalSolutions, prepareHintTarget, rotateMove, rotateState, solutionFor, starReason, starsFor, totalStars, variantOf,
 } from "../js/cube-core.js";
 import { OLD_PROGRESS_KEY, PROGRESS_KEY, createProgressStore, isProgressStorageEvent, safeLocalStorage } from "../js/progress.js";
+import { FREE_STORAGE_KEY, FREE_HINTS_STORAGE_KEY, createFreeProgressStore, isFreeProgressStorageEvent } from "../js/free-progress.js";
 import { solveAll } from "./solve-all.mjs";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -240,6 +241,96 @@ for(const [key,expected] of [[null,true],[OLD_PROGRESS_KEY,true],[PROGRESS_KEY,t
 }
 console.log("  damaged slots, max merge, unknown IDs, two tabs, late v1 writes, notice, and blocked storage checked");
 
+console.log("\nFREE BESTS");
+const freeRecord=(best)=>JSON.stringify({best});
+const sameBests=(actual,expected)=>JSON.stringify(actual)===JSON.stringify(expected);
+{
+  const raw=' { "best": { "easy": {"time":1300,"turns":4}, "normal":{"time":0}, "hard":{"turns":9}, "full":{"time":7000,"turns":50} } } ';
+  const storage=new MemoryStorage({[FREE_STORAGE_KEY]:raw}),store=createFreeProgressStore(storage);
+  check(sameBests(store.unhinted,JSON.parse(raw).best),"Existing free bests, including partial records, did not load unchanged");
+  check(Object.keys(store.hinted).length===0,"Existing no-hint scores appeared as hinted scores");
+  check(store.save("easy",true,{time:1200,turns:3}),"First hinted best was not recognized");
+  check(storage.getItem(FREE_STORAGE_KEY)===raw,"Hinted solve changed the bytes in the no-hint slot");
+  const hintedRaw=storage.getItem(FREE_HINTS_STORAGE_KEY);
+  check(hintedRaw===freeRecord({easy:{time:1200,turns:3}}),"Hinted solve did not persist to its own slot");
+  check(store.save("easy",false,{time:1000,turns:3}),"No-hint solve did not update its best");
+  check(storage.getItem(FREE_HINTS_STORAGE_KEY)===hintedRaw,"No-hint solve changed the hinted slot");
+  check(sameBests(createFreeProgressStore(storage).unhinted.easy,{time:1000,turns:3}),"No-hint solve did not persist to its own slot");
+}
+for(const [name,raw,unhinted,hinted] of [
+  ["malformed JSON","{",{},{}],
+  ["array at root","[]",{},{}],
+  ["array as best",freeRecord([]),{},{}],
+  ["array as mix",freeRecord({easy:[0,1]}),{},{}],
+  ["invalid fields",freeRecord({easy:{time:-1,turns:0},normal:{time:"1",turns:1.5},hard:{time:false,turns:null}}),{},{}],
+  ["partial scores and unknown mixes",freeRecord({easy:{time:0,turns:"1"},normal:{time:0.5,turns:1},unknown:{time:0,turns:1},full:{time:4,turns:40}}),
+    {easy:{time:0},normal:{turns:1},full:{time:4,turns:40}},{easy:{time:0},normal:{turns:1}}],
+]){
+  const store=createFreeProgressStore(new MemoryStorage({[FREE_STORAGE_KEY]:raw,[FREE_HINTS_STORAGE_KEY]:raw}));
+  check(sameBests(store.unhinted,unhinted),`No-hint slot mishandled ${name}`);
+  check(sameBests(store.hinted,hinted),`Hinted slot mishandled ${name}`);
+}
+for(const usedHints of [false,true]){
+  const key=usedHints?FREE_HINTS_STORAGE_KEY:FREE_STORAGE_KEY,other=usedHints?FREE_STORAGE_KEY:FREE_HINTS_STORAGE_KEY;
+  const storage=new MemoryStorage({[other]:"{"}),tabA=createFreeProgressStore(storage),tabB=createFreeProgressStore(storage);
+  const scores=(store)=>usedHints?store.hinted:store.unhinted;
+  check(tabA.save("easy",usedHints,{time:1000,turns:5}),`First save failed for ${key}`);
+  check(tabB.save("easy",usedHints,{time:1500,turns:3}),`Turn-only improvement failed for ${key}`);
+  check(tabA.save("easy",usedHints,{time:900,turns:4}),`Time-only improvement failed for ${key}`);
+  check(!tabB.save("easy",usedHints,{time:900,turns:3}),`A tied result incorrectly improved ${key}`);
+  check(!tabB.save("easy",usedHints,{time:1200,turns:4}),`A worse result incorrectly improved ${key}`);
+  check(sameBests(scores(createFreeProgressStore(storage)),{easy:{time:900,turns:3}}),`Two tabs or a damaged neighboring slot lost a best in ${key}`);
+  check(storage.getItem(other)==="{",`Saving ${key} rewrote the damaged neighboring slot`);
+  check(tabA.save("normal",usedHints,{time:12900,turns:4}),`First medium best failed for ${key}`);
+  check(!tabA.save("normal",usedHints,{time:12100,turns:4}),`Same displayed second incorrectly improved ${key}`);
+  check(JSON.parse(storage.getItem(key)).best.normal.time===12100,`Same-second millisecond best was lost in ${key}`);
+
+  const writes=[];
+  const setItem=storage.setItem.bind(storage);
+  storage.setItem=(slot,value)=>{writes.push(slot);setItem(slot,value)};
+  setItem(key,freeRecord({easy:{time:1500,turns:2},normal:{turns:4}}));
+  tabA.refresh();
+  const repaired={easy:{time:900,turns:2},normal:{time:12100,turns:4}};
+  check(sameBests(JSON.parse(storage.getItem(key)).best,repaired)&&writes.length===1&&writes[0]===key,
+    `Refresh did not repair the regressed ${key} exactly once`);
+  tabB.refresh();
+  tabA.refresh();
+  check(writes.length===1&&scores(tabB).normal?.time===12100,`Equal refreshes rewrote ${key} or lost the repaired score`);
+}
+{
+  const storage=new MemoryStorage({
+    [FREE_STORAGE_KEY]:freeRecord({easy:{time:900,turns:5}}),
+    [FREE_HINTS_STORAGE_KEY]:freeRecord({hard:{time:2000,turns:10},full:{time:1,turns:1}}),
+  });
+  const store=createFreeProgressStore(storage);
+  const hintedRaw=storage.getItem(FREE_HINTS_STORAGE_KEY);
+  storage.setItem(FREE_STORAGE_KEY,freeRecord({easy:{time:1500,turns:3},normal:{time:800,turns:5}}));
+  store.refresh();
+  check(sameBests(store.unhinted,{easy:{time:900,turns:3},normal:{time:800,turns:5}}),"Refresh lost an in-memory best or missed a legacy write");
+  check(sameBests(store.hinted,{hard:{time:2000,turns:10}}),"Refresh lost hinted bests or loaded full mix");
+  storage.setItem(FREE_STORAGE_KEY,freeRecord({easy:{time:800,turns:3},normal:{time:800,turns:5}}));
+  check(!store.save("full",true,{time:1,turns:1})&&storage.getItem(FREE_HINTS_STORAGE_KEY)===hintedRaw,"A hinted full-mix result was written");
+  store.save("normal",true,{time:1000,turns:5});
+  check(store.unhinted.easy.time===800,"Hinted save did not reread the no-hint slot");
+  check(JSON.parse(storage.getItem(FREE_HINTS_STORAGE_KEY)).best.full===undefined,"A hinted save persisted an invalid full-mix record");
+  storage.setItem(FREE_HINTS_STORAGE_KEY,freeRecord({hard:{time:1500,turns:9}}));
+  store.save("full",false,{time:10000,turns:40});
+  check(sameBests(store.hinted.hard,{time:1500,turns:9}),"No-hint save did not reread the hinted slot");
+  check(sameBests(createFreeProgressStore(storage).unhinted.full,{time:10000,turns:40}),"Full mix could not save a no-hint best");
+}
+for(const storage of [
+  {getItem(){throw new Error("blocked")},setItem(){throw new Error("blocked")}},
+  safeLocalStorage({get localStorage(){throw new Error("blocked getter")}}),
+]){
+  const store=createFreeProgressStore(storage);
+  store.save("easy",true,{time:1000,turns:4});
+  store.save("easy",false,{time:1200,turns:3});
+  store.refresh();
+  check(sameBests(store.hinted.easy,{time:1000,turns:4})&&sameBests(store.unhinted.easy,{time:1200,turns:3}),"Blocked storage lost free bests from memory");
+}
+for(const [key,expected] of [[null,true],[FREE_STORAGE_KEY,true],[FREE_HINTS_STORAGE_KEY,true],[PROGRESS_KEY,false]])check(isFreeProgressStorageEvent(key)===expected,`Free storage event key ${String(key)} refresh decision was wrong`);
+console.log("  Legacy bytes, both scoring paths, invalid data, full mix, two tabs, legacy overwrite, refresh and blocked storage checked");
+
 console.log("\nCLUE TURN HISTORY");
 {
   const clueLevel=LEVELS.find(({id})=>id===20);
@@ -458,7 +549,46 @@ const progressSource=readFileSync(join(WEB_ROOT,"js","progress.js"),"utf8");
 check(progressSource.includes(`OLD_PROGRESS_KEY = "${OLD_PROGRESS_KEY}"`),"Old level storage constant is missing from progress.js");
 check(progressSource.includes(`PROGRESS_KEY = "${PROGRESS_KEY}"`),"New level storage constant is missing from progress.js");
 check(!progressSource.includes(`setItem?.(OLD_PROGRESS_KEY`)&&!progressSource.includes(`setItem(OLD_PROGRESS_KEY`),"progress.js writes the v1 slot");
-check(/const FREE_STORAGE_KEY = ["']tekazu-free-v1["'];/.test(index),"Free-mode storage constant is missing from index.html");
+check(FREE_STORAGE_KEY==="tekazu-free-v1"&&FREE_HINTS_STORAGE_KEY==="tekazu-free-hints-v1","Free-mode storage keys changed");
+const retiredHintText=["hints","Not","Saved"].join("");
+check(versionFiles.every((path)=>!readFileSync(path,"utf8").includes(retiredHintText)),"Retired hint message remains in application code");
+const uiFunction=(name)=>index.match(new RegExp(`^    (?:async )?function ${name}\\([^\\n]*[\\s\\S]*?^    \\}`,"m"))?.[0]??"";
+check(index.includes("createFreeProgressStore(safeLocalStorage())"),"Free-mode store does not use safe local storage access");
+check(uiFunction("restartCurrent").includes("if(isFreeMode())startPuzzle(level);")&&!uiFunction("restartCurrent").includes("freeCubeHinted")&&
+  !uiFunction("startPuzzle").includes("freeCubeHinted")&&uiFunction("startFree").includes("freeCubeHinted=false;startPuzzle(createFreePuzzle(key))")&&
+  (index.match(/freeCubeHinted\s*=\s*false/g)||[]).length===3&&index.includes('if(isFreeMode())restartCurrent();else startLevel(levelIndex)'),
+  "A same-cube restart lost its hint mark, or a new cube retained it");
+check(index.includes('$("newCubeButton").addEventListener("click",()=>{if(!interactionLocked()&&isFreeMode())startFree(level.mix)})')&&
+  index.includes('$("nextButton").addEventListener("click",()=>{if(isFreeMode())startFree(level.mix);else'),
+  "A free-mode New cube or Next button does not start a fresh cube of the current mix");
+check(uiFunction("markHintUsed").includes("if(isFreeMode())freeCubeHinted=true")&&
+  [1,2,3].every((tier)=>index.includes(`markHintUsed(${tier})`)),"One or more hint tiers do not mark the free cube");
+check((index.match(/freeProgressStore\.save\(/g)||[]).length===1&&/const improved=freeProgressStore\.save\(level\.mix,freeCubeHinted,\{time:timerElapsed,turns:game\.movesUsed\}\);\s*improvedHintedBest=freeCubeHinted&&improved;/.test(uiFunction("saveSolvedResult"))&&
+  (index.match(/saveSolvedResult\(\)/g)||[]).length===2&&/if\(activeSession!==session\|\|solvedLock\)return;\s*stopTimer\(activeSession\);solvedLock=true;saveSolvedResult\(\)/.test(uiFunction("lockSolved")),
+  "A free solve does not pass once through the guarded save with its hint mark");
+check((index.match(/lockSolved\(activeSession\)/g)||[]).length===3&&
+  uiFunction("animateMove").includes("if(countMove && game.isSolved())lockSolved(activeSession)")&&
+  /game\.undo\(\);[^\n]*if\(game\.isSolved\(\)\)lockSolved\(activeSession\)/.test(index),
+  "A completing move or undo does not reach the shared solve lock");
+check(["playHintPath","replaySolution"].every((name)=>
+  uiFunction(name).match(/animateMove\([^\n]*/g)?.length===1&&uiFunction(name).includes("await animateMove(move,false,")),
+  "Hint playback or solution replay can count a move");
+check(uiFunction("openLevels").includes("freeProgressStore.refresh();")&&/addEventListener\("storage",\(event\)=>\{\s*if\(!isFreeProgressStorageEvent\(event.key\)\)return;\s*freeProgressStore.refresh\(\);\s*if\(!\$\("levelsModal"\).hidden\)buildFreeGrid\(\);\s*if\(!\$\("winModal"\).hidden&&isFreeMode\(\)\)refreshFreeWinProgress\(\);/.test(index),
+  "Opening the picker or a free storage event does not refresh the free tiles or open free win screen");
+check(uiFunction("buildFreeGrid").includes('hintedBestText("hintedTile",best)')&&
+  uiFunction("buildFreeGrid").includes('button.setAttribute("aria-label",label)')&&
+  uiFunction("buildFreeGrid").includes('label+=`. ${text}`')&&/\.free-tile span\s*\{[^}]*\boverflow-wrap\s*:\s*anywhere\s*[;}]/.test(index)&&
+  /^    #freeGrid\s*\{[^}]*\bgrid-template-columns\s*:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/m.test(index),
+  "Hinted tile text cannot wrap or is missing from the spoken tile label");
+check(uiFunction("showWin").includes("refreshFreeWinProgress();")&&
+  uiFunction("refreshFreeWinProgress").includes('$("winReason").textContent=t("hintedBestUpdated")')&&
+  uiFunction("refreshFreeWinProgress").includes('hidden=!improvedHintedBest')&&
+  uiFunction("refreshFreeWinProgress").includes('freeCubeHinted&&best?hintedBestText("hintedBest",best):freeBestLine()'),
+  "Free win screen does not select the appropriate best or gate its update message");
+const coreSource=readFileSync(join(WEB_ROOT,"js","cube-core.js"),"utf8").replace(/export const VERSION = "[^"]+";/,'export const VERSION = "";');
+check(createHash("sha256").update(coreSource).digest("hex")==="7ea5631b0259ba4ec51e724af86e77e991ad8b1cb15fc25daba6b4b234547513","Cube and level logic changed beyond the VERSION stamp");
+check(createHash("sha256").update(progressSource).digest("hex")==="626f832845400427f7da438c012cfc7c87a1bc9716a7b08249f4563ab7cd8f11","Level and star storage code changed");
+console.log("  Free restart, hint tiers, single save on move or undo, refresh, tile labels, win copy and unchanged level code checked");
 check(/const INTRO_STORAGE_KEY = ["']tekazu-intro-v1["'];/.test(index),"Star-intro storage constant is missing from index.html");
 check(!index.includes("⌂"),"index.html still contains the old house-like view-reset glyph");
 const textBlocks=index.match(/const TEXT = \{\s*en: \{([\s\S]*?)\},\s*ja: \{([\s\S]*?)\},\s*\};/);
@@ -466,6 +596,7 @@ check(Boolean(textBlocks),"Bilingual TEXT blocks could not be read");
 if(textBlocks){
   const keys=(block)=>new Set([...block.matchAll(/(?:^|,\s*)([A-Za-z][A-Za-z0-9]*):/g)].map((match)=>match[1]));
   const enKeys=keys(textBlocks[1]),jaKeys=keys(textBlocks[2]);
+  for(const key of ["hintedBestUpdated","hintedBest","hintedTile"])check(enKeys.has(key)&&jaKeys.has(key),`Missing bilingual key ${key}`);
   for(const key of enKeys)check(jaKeys.has(key),`English text key ${key} has no Japanese text`);
   for(const key of jaKeys)check(enKeys.has(key),`Japanese text key ${key} has no English text`);
   check(enKeys.size===jaKeys.size,`TEXT key counts differ: EN ${enKeys.size}, JA ${jaKeys.size}`);
@@ -491,6 +622,7 @@ for(const {patternName} of LEVELS)if(patternName?.ja)check(!/[ \u3000]/.test(pat
 const assetsBlock=sw.match(/const ASSETS = \[([\s\S]*?)\];/)?.[1]||"";
 const assets=[...assetsBlock.matchAll(/['"](.+?)['"]/g)].map((match)=>match[1]);
 check(assets.length>0,"Service-worker asset list could not be read");
+check(assets.includes(`./js/free-progress.js?v=${VERSION}`),"The free-progress module is missing from the release cache");
 for(const asset of assets){
   const clean=asset.split("?")[0].replace(/^\.\//,"");
   check(existsSync(join(WEB_ROOT,clean)),`Service-worker asset is missing: ${asset}`);
